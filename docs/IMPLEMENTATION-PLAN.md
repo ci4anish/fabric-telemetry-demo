@@ -202,9 +202,11 @@ README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 1
 
 ---
 
-## Phase 10 — Animation, last (ask the user before starting)
+## Phase 10 — Animation, last (postponed)
 
 Built only after the demo is deployed and handed in (phase 9), so there is always a finished result; the animation improves it.
+
+**Postponed by the owner on 2026-12-02.** A first version of 10.1 and 10.2 was built and reviewed, then not merged; it is kept on the branch `claude/motion-postponed` (closed PR [#12](https://github.com/ci4anish/fabric-telemetry-demo/pull/12)), ready to be resumed. `main` has no animation: the page uses the plain CSS flash of phase 8. The steps below stay open.
 
 ### 10.1 Animation review harness `[ ]`
 Tooling to see and judge motion, built before the animation itself:
@@ -213,7 +215,7 @@ Tooling to see and judge motion, built before the animation itself:
 - **Frame-time probe:** during the 2-minute run, log `requestAnimationFrame` deltas and long tasks; report p95 frame time and long tasks over 50 ms.
 - Key-frame **screenshot baselines** (`toHaveScreenshot`) for the end state of each beat, to catch regressions later.
 **Verify:** `npm run motion:capture` produces a contact sheet and a video per beat and a frame-time report.
-**Result:**
+**Result:** postponed. On `claude/motion-postponed`: the dev-only `/dev/storyboard` (the real simulation, seeded, on a controllable clock against an in-browser fake server; 11 beats; play, pause, step, 0.25×), `npm run motion:capture` (contact sheet, single frames and video per beat; a 2-minute shift probed for frame time on the production build), and `npm run motion:baselines` (end-state screenshots). It adds `motion` 12 and `@playwright/test` 1.63.0.
 
 ### 10.2 Conveyor animation (Motion) `[ ]`
 The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; packets leave the gateway and cross the API strip left to right into the product row they change; buffer drains in a burst on restore, duplicates grey; product rows flash on change. Respects `prefers-reduced-motion`.
@@ -230,8 +232,8 @@ Review rubric (the implementer checks every point on the contact sheets and vide
 7. **Performance:** p95 frame time ≤ 20 ms and no long tasks over 50 ms during the 2-minute run on a laptop.
 8. **Responsive and accessible:** works at 1280 px and 390 px wide; with `prefers-reduced-motion` state changes show as fades or instant swaps, no travel.
 **Verify:** all eight rubric points pass on the 10.1 captures; contact sheets and videos attached to the PR; the user approves after watching the videos and the live page.
-**Result:**
+**Result:** postponed. On `claude/motion-postponed`: order cards and operation tokens (shared layout to the machine and back), ring pulse, counter ticks, link-light blink, buffer chips that burst on restore, one packet per batch across the API strip, flashes only on server pushes, reduced motion respected. It passed the eight rubric points on its own captures (production build: p95 16.7 ms, no long task over 50 ms), but was not approved or merged. It also carries small simulator changes (an order waits 1.5 s before the first scan; "Restore + replay" re-sends the last 30 s before the cut) that are not on `main` either.
 
 ### 10.3 Redeploy `[ ]`
 **Verify:** the live link shows the animation; `docker compose up` and the test command still pass from a fresh copy.
-**Result:**
+**Result:** postponed with 10.1 and 10.2.
