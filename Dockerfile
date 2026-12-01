@@ -10,10 +10,21 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/simulator/package.json packages/simulator/
 RUN npm ci --no-audit --no-fund
 
-# --- test: sources + dev dependencies; `docker compose run --rm test` runs the whole suite ---
-FROM deps AS test
+# --- test: Node 22 and a throwaway Postgres 16 in one container, so that
+# `docker compose run --rm test` runs the whole suite and leaves no container running.
+# The Postgres image and node:22-alpine share the Alpine release; node needs only musl, libstdc++ and
+# libgcc, which the Postgres image already has.
+FROM postgres:16-alpine AS test
+COPY --from=deps /usr/local/bin/node /usr/local/bin/node
+COPY --from=deps /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+ && node --version
+WORKDIR /app
+COPY --from=deps /app /app
 COPY . .
-CMD ["npm", "test"]
+ENTRYPOINT []
+CMD ["sh", "scripts/test-in-container.sh"]
 
 # --- build: compile shared, simulator, api and the web bundle ---
 FROM deps AS build
