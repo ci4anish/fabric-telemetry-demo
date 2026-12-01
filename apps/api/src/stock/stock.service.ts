@@ -376,10 +376,11 @@ export class StockService {
       const short = commandId.replace(/-/g, '').slice(0, 8);
       const perJob = new Map<string, number>();
       const outputs: CutOutput[] = req.outputs.map((o) => {
-        if (o.kind === 'remnant') return { ...o, lot_id: `${input.lot_id}-R-${short}` };
+        if (o.kind === 'remnant')
+          return { ...o, lot_id: derivedLotId(input.lot_id, `-R-${short}`) };
         const n = (perJob.get(o.job) ?? 0) + 1;
         perJob.set(o.job, n);
-        return { ...o, lot_id: `${o.job}-B-${short}${n > 1 ? `-${n}` : ''}` };
+        return { ...o, lot_id: derivedLotId(o.job, `-B-${short}${n > 1 ? `-${n}` : ''}`) };
       });
       const bin = scrapLotId(input.material_id);
       let cut: CutPlan | null = null;
@@ -530,4 +531,12 @@ function proportional(b: Balance, qty: number): { kg: string; value: string } {
     kg: kg(new Decimal(b.on_hand_kg).times(qty).div(b.on_hand_pcs)),
     value: money(new Decimal(b.value).times(qty).div(b.on_hand_pcs)),
   };
+}
+
+/**
+ * A derived lot id always fits the 64-character id limit (QA P2-12). The request schemas cap job
+ * and lot ids so the base is normally kept whole; a remnant of a remnant shortens its base instead.
+ */
+export function derivedLotId(base: string, suffix: string): string {
+  return base.slice(0, 64 - suffix.length) + suffix;
 }

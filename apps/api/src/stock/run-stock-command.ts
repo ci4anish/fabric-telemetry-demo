@@ -213,6 +213,14 @@ export class StockCommandRunner {
 
       // 5. write
       const currencies = await this.currencies(tx, siteId, touched);
+      // A new lot (a cut output, a fresh scrap bin) is priced in its input's currency, not a
+      // default (QA P2-11): parent first, else the first locked lot that has one.
+      const inherited = p.lock.map((id) => currencies.get(id)).find((c) => c !== undefined);
+      for (const l of [...(p.create ?? []), ...(p.ensure ?? [])]) {
+        if (currencies.has(l.lot_id)) continue;
+        const c = (l.parent_lot_id && currencies.get(l.parent_lot_id)) || inherited;
+        if (c) currencies.set(l.lot_id, c);
+      }
       let rows: (typeof stockMovements.$inferSelect)[] = [];
       if (drafts.length > 0) {
         try {
