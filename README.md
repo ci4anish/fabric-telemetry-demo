@@ -5,7 +5,7 @@ operation, shows which machines it can still hear, and keeps an append-only stoc
 reservations and plate cutting. The page shows both sides: the simulator (left) talks to the
 backend only through the public API, and the product (right) shows only what the server pushes.
 
-Live demo: _domain to follow_ · Full product decisions: [PRD.md](PRD.md) · Order of work and what
+Live demo: <https://steelviewapi-production.up.railway.app> · Full product decisions: [PRD.md](PRD.md) · Order of work and what
 each step verified: [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md)
 
 ## Run it
@@ -77,6 +77,12 @@ site of its own, so two reviewers never share a factory.
    outage lasts at least 60 s of real time, so cutter-01 is visibly stale for about 30 s.
 5. **Authentication.** None in the demo. Next: a per-gateway API key bound to its site, checked
    against the `site_id` of every event, and user sign-in for the confirmation form.
+
+## Known risks
+
+- The hosted demo has no rate limits, and a site with hundreds of jobs makes each 2 s live tick
+  expensive (300 jobs × 50 operations pushed it to ~6 s), because progress is recomputed per job
+  per tick; the fix is the stored projections of point 2.
 
 ## Deploy (Railway)
 

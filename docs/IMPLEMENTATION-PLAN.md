@@ -189,11 +189,11 @@ Gateways batch events and send once a second (PRD 10.1). Normal shift (jobs crea
 
 ## Phase 9 — Deploy and hand-in (ask the user before starting)
 
-### 9.1 Railway `[~]`
+### 9.1 Railway `[x]`
 Railway project from the GitHub repo + Railway Postgres; env vars; one always-on instance.
 Needs the owner's setup first: Railway account and project linked to the GitHub repo, with a Railway Postgres; the agent provides the Dockerfile, start command and the list of env vars.
 **Verify:** public URL: press Start, the page updates live for 10 minutes; SSE survives the Railway proxy.
-**Result:** 2026-12-02, in progress: config as code in `railway.json` (Dockerfile builder, health check `GET /healthz`, which is 200 only when the database answers, timeout 120 s, one replica, no sleeping, restart on failure); migrations run on app start as before; the image's last stage (`runtime`) is what Railway builds; Railway's `PORT` overrides the image default. One variable on the app service: `DATABASE_URL = ${{Postgres.DATABASE_URL}}` (reference to the Railway Postgres). The owner links the repo in Railway; the 10-minute live check on the public domain follows when the domain arrives. Not verified: the `railway.json` keys against Railway's schema (docs.railway.com is not reachable from the agent sandbox); Railway validates the file on the first deploy. Before this step, three review fixes: below 768 px the simulator stacks above the product; timeline state segments keep a 7.5rem minimum with the full label in the tooltip; the browser brief keeps the link down at least 60 s of real time (STALE measured 32 s in Chromium; 5–7 STALE samples at 5 s in the headless test).
+**Result:** 2026-12-01: live at <https://steelviewapi-production.up.railway.app> (in the README). Headless Chromium on the public URL pressed Start (Normal shift, ×60) and watched the page for 10 minutes: one SSE connection the whole time (0 errors, 0 reconnects), 556 messages, never more than 1.5 s since the last one at any 10 s sample, the page changed in all 60 samples, no console errors; `/healthz` 200 with `db: ok`. So SSE survives the Railway proxy. The check ran against the deploy of `main` before the QA fixes of 9.3. Earlier notes: config as code in `railway.json` (Dockerfile builder, health check `GET /healthz`, which is 200 only when the database answers, timeout 120 s, one replica, no sleeping, restart on failure); migrations run on app start as before; the image's last stage (`runtime`) is what Railway builds; Railway's `PORT` overrides the image default. One variable on the app service: `DATABASE_URL = ${{Postgres.DATABASE_URL}}` (reference to the Railway Postgres). The owner links the repo in Railway; the 10-minute live check on the public domain follows when the domain arrives. Not verified: the `railway.json` keys against Railway's schema (docs.railway.com is not reachable from the agent sandbox); Railway validates the file on the first deploy. Before this step, three review fixes: below 768 px the simulator stacks above the product; timeline state segments keep a 7.5rem minimum with the full label in the tooltip; the browser brief keeps the link down at least 60 s of real time (STALE measured 32 s in Chromium; 5–7 STALE samples at 5 s in the headless test).
 
 ### 9.2 README and clean-copy check `[x]`
 README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 11.2; the full backlog stays in the PRD). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
@@ -201,6 +201,26 @@ README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 1
 **Result:** 2026-12-02: `README.md` (~900 words: run, scenarios, how it works, the five PRD 11.2 topics, deploy, layout, and "after pulling new code run `docker compose build test`"). `git archive --format=zip` of the committed tree, unzipped into a fresh folder, images built from that folder and only Docker used: `docker compose run --rm test` → all suites green (128 tests), no container left; `docker compose up` → `/healthz` 200, the page served, a Start in Chromium updates live with rows aligned and no errors. The sandbox host has Node, but nothing outside Docker was used; npm inside the image build needed the sandbox's proxy CA (scratch-only Dockerfile copy, as since 0.3). The README's live-demo link is filled in with 9.1.
 
 ---
+
+### 9.3 QA fixes (the owner's deep QA) `[x]`
+The owner ran deep QA against a local instance (counting, dedup, concurrency and isolation held) and listed 17 fixes, each with a regression test.
+**Verify:** each item has a test that fails without its fix; `npm test` and `docker compose run --rm test` green.
+**Result:** 2026-12-01, all 17 done; `npm test` and `docker compose run --rm test`: 166 tests green. Tests: `live/live-resilience.test.ts` (1), `ingest/poison.test.ts` (2), `stock/qa-ledger.test.ts` (3, 4, 11, 12), `qa-validation.test.ts` (5), `ingest/qa-ingest.test.ts` (6, 13), `production/progress.test.ts` (7), `telemetry/qa-timeline.test.ts` and `build-timeline.test.ts` (8, 9, 10), `qa-http.test.ts` (14, 15, 16), `fixtures/simulation.test.ts` and `simulator/flow.test.ts` (17). The tests for 8, 9, 11, 12 and 17 were also run against the code without the fix and failed there. Choices beyond the letter of the list:
+- 1: a failed site keeps its last state and is retried next tick; a failure counter per site; `unhandledRejection` is logged process-wide.
+- 2: strings refuse NUL and lone surrogates in the shared zod `text()`; JSON depth is capped at 32 before parsing; a parked raw body is sanitised (bad characters → U+FFFD, deeper nesting cut).
+- 3: zero part area stays a 422 `INVALID_AREA` from the cut (as asked), while zero dimensions and density are 400s from the schema. The runner refuses any non-finite amount (422 `NON_FINITE_AMOUNT`).
+- 4: per-job reservations are checked next to the lot totals (409 `INSUFFICIENT_STOCK`, rule `reserved_pcs per job >= 0`); the suite teardown also checks it.
+- 5: bounds follow each column (mm numeric(10,1) → 9 integer digits, density (10,3) → 7, mass (12,3) → 9). The part area and the price are not stored, so they are bounded loosely (15 and 8 integer digits). A computed value that still overflows (a 10⁹ mm plate) is caught by the filter: 22003 → 422 `VALUE_OUT_OF_RANGE`. The filter also maps 23505 → 409, and 22021, 22P02, 22001, 22007 → 400.
+- 6: an already-stored id resent broken is `conflict`, also inside one batch.
+- 7: rounding down moved three earlier test values by 0.1 (14.3 → 14.2, 98.3 → 98.2); the PRD 8.3 example (11.4 / 12.0) is exact.
+- 9: one extra query per timeline read: the longest silence between the baseline and `from` (a `lag()` window).
+- 10: `from >= to` in any form is 400 `INVALID_RANGE`.
+- 11: also a fresh scrap bin. A shared bin (one per material, PRD) gets mass only (value 0, PRD 7.4), so no money crosses currencies. As a net, a command that would move value in two currencies is refused (422 `CURRENCY_MISMATCH`).
+- 12: receive `lot_id` ≤ 53 and part-batch `job` ≤ 50 characters. A remnant of a remnant shortens its base so the id stays ≤ 64.
+- 13: the 1 ms limit applies to every timestamp in the API, not only `observed_at` (the stricter reading).
+- 14: `run-` + 16 hex characters, with up to 5 attempts on a collision, then 409 `SITE_ID_COLLISION`.
+- 15: a body that is not `application/json` is 415; an empty body passes.
+- 16: response compression is not added: `@fastify/compress` waits for the owner.
 
 ## Phase 10 — Animation, last (postponed)
 
