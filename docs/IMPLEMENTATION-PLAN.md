@@ -25,10 +25,10 @@ npm workspaces: `apps/api` (NestJS on Fastify), `apps/web` (React + Vite + TypeS
 **Verify:** `npm run build` builds all four packages; `apps/web` imports a type from `packages/shared`.
 **Result:** 2026-12-01: `npm run build` builds shared, simulator, api and web; `apps/web/src/App.tsx` imports `type Signal` and `SIGNALS` from `@steelview/shared` and type-checks. Versions pinned to established lines (NestJS 11, TypeScript 5.9, Vite 7, Vitest 3, ESLint 9, Tailwind 4) rather than the newest majors. Shared and simulator compile to CommonJS for Node; the web consumes both from source through a Vite alias, so the browser bundle never touches the CommonJS build. The simulator's tsconfig has `lib: ES2022` and no `types`, so DOM or Node APIs in its core fail to compile.
 
-### 0.3 Docker and one-command start `[ ]`
+### 0.3 Docker and one-command start `[x]`
 Multi-stage Dockerfile: builds web and api; the api serves the built web as static files. `docker-compose.yml`: `db` (Postgres 16) + `app`; `GET /healthz` checks the DB connection.
 **Verify:** from a fresh clone, `docker compose up` → `curl /healthz` = 200 and `/` serves the React page.
-**Result:**
+**Result:** 2026-12-01: `docker compose up` → `/healthz` 200 `{"status":"ok","db":"ok"}` (503 when the DB is unreachable), `/` and client routes such as `/sites/x` serve the React page, unknown `/v1/*` → 404 JSON. Stages: `deps` (npm ci) → `test` / `build` → `prod-deps` (`npm prune --omit=dev`, offline) → `runtime` (non-root, ~330 MB). Libraries added beyond PRD 11.0b, both required by listed choices: `pg` (the Postgres driver under Drizzle) and `@fastify/static` (the api serves the built web). In the agent sandbox, npm inside `docker build` needs the egress proxy's CA, so the image was built there with a scratch-only Dockerfile copy that adds the CA; the committed Dockerfile is the plain one a reviewer runs.
 
 ### 0.4 Database plumbing `[ ]`
 Drizzle + drizzle-kit; migrations applied on app start; first migration enables `btree_gist`. Injectable `Clock` provider (system clock in prod, settable clock in tests).
