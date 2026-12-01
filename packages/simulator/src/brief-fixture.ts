@@ -46,58 +46,120 @@ export const J100_JOB = (site_id: string) => ({
   ],
 });
 
-export function scheduleBriefFixture(o: BriefFixtureOptions): void {
-  const { day, siteId, api, gateway: gw, scheduler: s } = o;
-  const at = (hhmmss: string) =>
-    new Date(`${day}T${hhmmss.length === 5 ? `${hhmmss}:00` : hhmmss}Z`);
+/** Script offsets are minutes from 09:00, as in the brief. */
+const SCRIPT_START = '09:00';
+const scriptMs = (hhmmss: string) => {
+  const [h, m, sec] = (hhmmss.length === 5 ? `${hhmmss}:00` : hhmmss).split(':').map(Number);
+  return ((h! - 9) * 3600 + m! * 60 + sec!) * 1000;
+};
+
+export interface BriefStepContext {
+  siteId: string;
+  api: ApiClient;
+  gateway: Gateway;
+  /** When the script started (09:00 in script time), for the replay. */
+  start: Date;
+}
+
+/**
+ * One step of the script: due at `script` time (scaled by the run's speed), or `afterRealMs` real
+ * milliseconds after the previous step ran (for "the next batch", which goes out once a second in
+ * real time whatever the speed).
+ */
+export interface BriefStep {
+  label: string;
+  scriptMs: number;
+  afterRealMs?: number;
+  run(ctx: BriefStepContext): unknown | Promise<unknown>;
+}
+
+/** Script time at which cutter-01's script is over (heartbeats resumed). */
+export const BRIEF_END_SCRIPT_MS = scriptMs('10:07:20');
+
+/** The brief's cutter-01 script (see the comment above) as timed steps, shared by tests and the browser. */
+export function briefFixtureSteps(): BriefStep[] {
   const m = BRIEF_MACHINE;
-  const step = (time: string, label: string, run: () => unknown) =>
-    s.at(at(time), async () => {
-      await run();
-      await o.onStep?.(label, at(time));
+  const at = (
+    time: string,
+    label: string,
+    run: BriefStep['run'],
+    afterRealMs?: number,
+  ): BriefStep => ({
+    label,
+    scriptMs: scriptMs(time),
+    afterRealMs,
+    run,
+  });
+  return [
+    at(SCRIPT_START, 'session opened', async ({ api, siteId }) => {
+      await api.createJob(J100_JOB(siteId));
+      await api.openSession({
+        site_id: siteId,
+        machine_id: m,
+        job_id: 'J-100',
+        op_no: 10,
+        operator_id: 'ivan',
+      });
+    }),
+    at('09:05', 'running', ({ gateway: gw }) => {
+      gw.state(m, 'RUNNING');
+      gw.count(m, 0);
+    }),
+    at('09:10', 'counter 8', ({ gateway }) => gateway.count(m, 8)),
+    at('09:15', 'counter 16', ({ gateway }) => gateway.count(m, 16)),
+    at('09:20', 'counter 24 sent twice', ({ gateway: gw }) => gw.repeat(gw.count(m, 24))),
+    at('09:25', 'counter 32', ({ gateway }) => gateway.count(m, 32)),
+    at('09:30', 'counter 40, RUNNING held back', ({ gateway: gw }) => {
+      gw.count(m, 40);
+      gw.holdBack(gw.state(m, 'RUNNING'));
+    }),
+    at('09:31', 'stopped', ({ gateway }) => gateway.state(m, 'STOPPED')),
+    // after the 09:31 batch went out: the 09:30 RUNNING arrives late
+    at(
+      '09:31',
+      'late RUNNING of 09:30 delivered',
+      ({ gateway }) => gateway.releaseHeldBack(),
+      1000,
+    ),
+    at('09:32', 'running again, counter 2', ({ gateway: gw }) => {
+      gw.state(m, 'RUNNING');
+      gw.count(m, 2);
+    }),
+    at('09:32', 'link cut', ({ gateway }) => gateway.cutLink(), 1000),
+    at('09:40', 'during the outage', () => undefined),
+    at('10:07', 'link restored, replay from 09:00', ({ gateway: gw, start }) => {
+      gw.restoreLink();
+      gw.replaySince(start);
+    }),
+    at('10:07:20', 'heartbeats resumed', () => undefined),
+  ];
+}
+
+/**
+ * The fixture test's driver (PRD 10.4): literal times on the scheduler's clock, no speed-up.
+ * Heartbeats every 10 s and a flush every second, like the browser's tick loop.
+ */
+export function scheduleBriefFixture(o: BriefFixtureOptions): void {
+  const { day, siteId, api, gateway, scheduler: s } = o;
+  const start = new Date(`${day}T09:00:00Z`);
+  const end = new Date(start.getTime() + BRIEF_END_SCRIPT_MS);
+  const ctx: BriefStepContext = { siteId, api, gateway, start };
+  let previous = start.getTime();
+  for (const step of briefFixtureSteps()) {
+    const at =
+      step.afterRealMs !== undefined
+        ? previous + step.afterRealMs
+        : start.getTime() + step.scriptMs;
+    previous = at;
+    s.at(new Date(at), async () => {
+      await step.run(ctx);
+      await o.onStep?.(step.label, new Date(at));
     });
-
-  step('09:00', 'session opened', async () => {
-    await api.createJob(J100_JOB(siteId));
-    await api.openSession({
-      site_id: siteId,
-      machine_id: m,
-      job_id: 'J-100',
-      op_no: 10,
-      operator_id: 'ivan',
-    });
-  });
-
-  // Heartbeats every 10 s for the whole script; while the link is down they wait in the buffer.
-  s.every(10_000, at('09:00:00'), at('10:07:20'), () => gw.heartbeat(m));
-
-  step('09:05', 'running', () => {
-    gw.state(m, 'RUNNING');
-    gw.count(m, 0);
-  });
-  step('09:10', 'counter 8', () => gw.count(m, 8));
-  step('09:15', 'counter 16', () => gw.count(m, 16));
-  step('09:20', 'counter 24 sent twice', () => gw.repeat(gw.count(m, 24)));
-  step('09:25', 'counter 32', () => gw.count(m, 32));
-  step('09:30', 'counter 40, RUNNING held back', () => {
-    gw.count(m, 40);
-    gw.holdBack(gw.state(m, 'RUNNING'));
-  });
-  step('09:31', 'stopped', () => gw.state(m, 'STOPPED'));
-  // one second later, after the 09:31 batch went out: the 09:30 RUNNING arrives late
-  step('09:31:01', 'late RUNNING of 09:30 delivered', () => gw.releaseHeldBack());
-  step('09:32', 'running again, counter 2', () => {
-    gw.state(m, 'RUNNING');
-    gw.count(m, 2);
-  });
-  step('09:32:01', 'link cut', () => gw.cutLink());
-  step('09:40', 'during the outage', () => undefined);
-  step('10:07', 'link restored, replay from 09:00', () => {
-    gw.restoreLink();
-    gw.replaySince(at('09:00:00'));
-  });
-  step('10:07:20', 'heartbeats resumed', () => undefined);
-
-  // The gateway sends once a second; with nothing buffered (or the link cut) it sends nothing.
-  s.every(1000, at('09:00:00'), at('10:07:30'), () => gw.flush());
+    // heartbeats are added after the first step, so at 09:00 the session opens before the first one
+    if (step.label === 'session opened') {
+      s.every(10_000, start, end, () => gateway.heartbeat(BRIEF_MACHINE));
+    }
+  }
+  // the gateway sends once a second; with nothing buffered (or the link cut) it sends nothing
+  s.every(1000, start, new Date(end.getTime() + 10_000), () => gateway.flush());
 }

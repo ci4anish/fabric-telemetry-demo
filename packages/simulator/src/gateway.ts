@@ -60,7 +60,8 @@ export class Gateway {
   private heldBack: EventEnvelope[] = [];
   readonly totals = emptyCounts();
   readonly batches: BatchReport[] = [];
-  private lastSent: unknown[] = [];
+  /** The most recently delivered events, for the duplicate burst. */
+  private recentlyDelivered: unknown[] = [];
 
   constructor(opts: GatewayOptions) {
     this.gatewayId = opts.gatewayId;
@@ -151,7 +152,7 @@ export class Gateway {
         this.buffer = [...remaining, ...this.buffer.slice(batch.length)];
         for (const s of INGEST_STATUSES) this.totals[s] += res.body.counts[s];
         report = { at: now, size: batch.length, counts: res.body.counts };
-        this.lastSent = batch;
+        this.recentlyDelivered = [...this.recentlyDelivered, ...batch].slice(-50);
       }
     } catch {
       // network error: keep everything, try again next second
@@ -179,10 +180,11 @@ export class Gateway {
     this.adapterInstanceId = this.bootId();
     this.sequence = 0;
   }
-  /** Sends the last delivered batch again (same ids, same content): all duplicates. */
-  duplicateBurst(): number {
-    this.buffer.push(...this.lastSent);
-    return this.lastSent.length;
+  /** Sends the last `n` delivered events again (same ids, same content): all duplicates. */
+  duplicateBurst(n = 20): number {
+    const again = this.recentlyDelivered.slice(-n);
+    this.buffer.push(...again);
+    return again.length;
   }
   /** The same event twice in the buffer, e.g. a gateway that re-queues on a timeout. */
   repeat(event: EventEnvelope): void {

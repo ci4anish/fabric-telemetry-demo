@@ -9,7 +9,8 @@
     "declaration": false,
     "types": ["vite/client"],
     "paths": {
-      "@steelview/shared": ["../../packages/shared/src/index.ts"]
+      "@steelview/shared": ["../../packages/shared/src/index.ts"],
+      "@steelview/simulator": ["../../packages/simulator/src/index.ts"]
     }
   },
   "include": ["src", "vite.config.ts"]

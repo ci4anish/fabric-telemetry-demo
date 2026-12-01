@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@steelview/shared": "0.1.0",
+    "@steelview/simulator": "^0.1.0",
+    "@tanstack/react-query": "^5.108.4",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
