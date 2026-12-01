@@ -26,6 +26,8 @@ export interface BatchReport {
   size: number;
   /** null when the request failed or the response was lost: everything stays in the buffer. */
   counts: Record<IngestStatus, number> | null;
+  /** How many of the batch's events are heartbeats (a heartbeat-only batch blinks, it does not fly). */
+  heartbeats: number;
 }
 
 const emptyCounts = () =>
@@ -141,7 +143,10 @@ export class Gateway {
     const batch = this.buffer.slice(0, MAX_BATCH_EVENTS);
     this.inFlight = true;
     this.lastSentAt = now.getTime();
-    let report: BatchReport = { at: now, size: batch.length, counts: null };
+    const heartbeats = batch.filter(
+      (e) => (e as { signal?: unknown })?.signal === 'heartbeat',
+    ).length;
+    let report: BatchReport = { at: now, size: batch.length, counts: null, heartbeats };
     try {
       const res = await this.sendFn(batch);
       const lost = this.loseNextResponse;
@@ -151,7 +156,7 @@ export class Gateway {
         const remaining = batch.filter((_, i) => !answered.has(i));
         this.buffer = [...remaining, ...this.buffer.slice(batch.length)];
         for (const s of INGEST_STATUSES) this.totals[s] += res.body.counts[s];
-        report = { at: now, size: batch.length, counts: res.body.counts };
+        report = { at: now, size: batch.length, counts: res.body.counts, heartbeats };
         this.recentlyDelivered = [...this.recentlyDelivered, ...batch].slice(-50);
       }
     } catch {

@@ -1,6 +1,6 @@
 import type { IngestStatus, MachineState } from '@steelview/shared';
 import { INGEST_STATUSES } from '@steelview/shared';
-import type { ApiClient } from './api-client';
+import type { ApiClient, ShopApi } from './api-client';
 import { BRIEF_MACHINE, briefFixtureSteps, type BriefStep } from './brief-fixture';
 import type { SimClock } from './clock';
 import { Gateway, type BatchReport } from './gateway';
@@ -28,6 +28,8 @@ const JOB_EVERY_MIN = [20, 40] as const;
 const MAX_OPEN_JOBS = 6;
 /** Real time between the scan and the machine starting, and between the last reading and closing. */
 const HANDOVER_MS = 600;
+/** Real time a new order waits on the floor before the first scan. */
+const JOB_DWELL_MS = 1500;
 
 export type Disturbance =
   | 'cut_network'
@@ -61,6 +63,8 @@ interface SimJobOp {
 interface SimJob {
   job_id: string;
   ops: SimJobOp[];
+  /** Real time the order reached the floor. */
+  arrivedAt: number;
 }
 
 interface Work {
@@ -85,6 +89,8 @@ interface MachineSim extends ShopMachine {
   lastReading: number;
   idleSinceMs: number;
   restartUntil: number | null;
+  /** When the link was cut, for the replay on restore. */
+  cutAt: number | null;
   scripted: boolean;
 }
 
@@ -102,7 +108,19 @@ export interface MachineView {
   link_up: boolean;
   buffered: number;
   last_batch: BatchReport | null;
+  batches_sent: number;
   scripted: boolean;
+}
+
+export interface JobView {
+  job_id: string;
+  qty: number;
+  ops: {
+    op_no: number;
+    status: 'waiting' | 'in_progress' | 'done';
+    machine_id: string | null;
+    operator_name: string | null;
+  }[];
 }
 
 export interface SimulationState {
@@ -114,6 +132,8 @@ export interface SimulationState {
   machines: MachineView[];
   /** Latest happenings on the floor, newest first. */
   feed: { at: string; text: string }[];
+  /** Orders on the floor and where their operation tokens are (newest first, done jobs drop off). */
+  jobs: JobView[];
   /** Sums over all gateways of the per-event results the server returned. */
   totals: Record<IngestStatus, number>;
   batches_sent: number;
@@ -121,7 +141,7 @@ export interface SimulationState {
 }
 
 export interface SimulationOptions {
-  api: ApiClient;
+  api: ShopApi;
   clock: SimClock;
   siteId: string;
   scenario: ScenarioName;
@@ -139,7 +159,7 @@ export interface SimulationOptions {
 export class Simulation {
   readonly siteId: string;
   readonly scenario: ScenarioName;
-  private readonly api: ApiClient;
+  private readonly api: ShopApi;
   private readonly clock: SimClock;
   private readonly random: () => number;
   private readonly machines: MachineSim[];
@@ -191,6 +211,7 @@ export class Simulation {
       lastReading: -Infinity,
       idleSinceMs: 0,
       restartUntil: null,
+      cutAt: null,
       scripted: brief && m.machine_id === BRIEF_MACHINE,
     }));
     // the first observation of every machine: its state (and counter), so nobody is NO DATA for long
@@ -245,9 +266,27 @@ export class Simulation {
         link_up: m.gateway.isLinkUp,
         buffered: m.gateway.buffered,
         last_batch: m.gateway.batches[m.gateway.batches.length - 1] ?? null,
+        batches_sent: m.gateway.batches.length,
         scripted: m.scripted,
       })),
       feed: this.feed,
+      jobs: this.jobs
+        .filter((j) => j.ops.some((o) => o.status !== 'done'))
+        .slice(-4)
+        .reverse()
+        .map((j) => ({
+          job_id: j.job_id,
+          qty: j.ops[0]!.planned_qty_pcs,
+          ops: j.ops.map((o) => {
+            const at = this.machines.find((m) => m.work?.op === o);
+            return {
+              op_no: o.op_no,
+              status: o.status,
+              machine_id: at?.machine_id ?? null,
+              operator_name: at?.work?.operator.name ?? null,
+            };
+          }),
+        })),
       totals,
       batches_sent: batches,
       errors: this.errors,
@@ -304,9 +343,13 @@ export class Simulation {
     switch (kind) {
       case 'cut_network':
         gw.cutLink();
+        m.cutAt = now;
         break;
       case 'restore_replay':
+        // like a real gateway after an outage: the buffer and the last 30 s before the cut again
         gw.restoreLink();
+        if (m.cutAt !== null) gw.replaySince(new Date(m.cutAt - 30_000));
+        m.cutAt = null;
         break;
       case 'restart_machine':
         m.state = 'STOPPED';
@@ -453,6 +496,7 @@ export class Simulation {
       });
       this.jobs.push({
         job_id,
+        arrivedAt: this.clock.now().getTime(),
         ops: job.operations.map((o) => ({ ...o, status: 'waiting' as const })),
       });
       this.log(`${job_id} arrives: ${qty} brackets`);
@@ -463,7 +507,10 @@ export class Simulation {
 
   /** The next operation a machine of this kind can take: the job's earlier operations are done. */
   private readyOp(kind: MachineKind): { job: SimJob; op: SimJobOp } | null {
+    const now = this.clock.now().getTime();
     for (const job of this.jobs) {
+      // a new order lies on the floor a moment before an operator picks it up
+      if (now - job.arrivedAt < JOB_DWELL_MS) continue;
       const next = job.ops.find((o) => o.status !== 'done');
       if (next && next.status === 'waiting' && OP_KIND[next.op_no] === kind)
         return { job, op: next };

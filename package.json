@@ -20,10 +20,13 @@
     "format:check": "prettier --check .",
     "start": "npm run start -w apps/api",
     "dev:api": "npm run dev -w apps/api",
-    "dev:web": "npm run dev -w apps/web"
+    "dev:web": "npm run dev -w apps/web",
+    "motion:capture": "node scripts/motion-capture.mjs",
+    "motion:baselines": "playwright test -c apps/web/playwright.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.7",
     "eslint": "^9.39.5",
     "prettier": "^3.10.1",

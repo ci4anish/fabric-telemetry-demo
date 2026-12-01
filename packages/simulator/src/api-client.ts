@@ -29,6 +29,12 @@ export class ApiError extends Error {
   }
 }
 
+/** What the simulated shop calls: the real ApiClient, or an in-browser fake in the dev storyboard. */
+export type ShopApi = Pick<
+  ApiClient,
+  'createJob' | 'openSession' | 'closeSession' | 'confirm' | 'ingest'
+>;
+
 /**
  * The public API, and only the public API (PRD 10.1): the backend has no simulation mode, and real
  * gateways would call exactly these endpoints.

@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+
+/** Where "now" comes from: the wall clock, or the dev storyboard's controllable clock. */
+export const NowContext = createContext<() => number>(() => Date.now());
 
 /** The client ticks ages itself, every second (PRD 3.3). */
 export function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
+  const now = useContext(NowContext);
+  const [, setTick] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), intervalMs);
+    const id = window.setInterval(() => setTick((t) => t + 1), intervalMs);
     return () => window.clearInterval(id);
   }, [intervalMs]);
-  return now;
+  return now();
 }
 
 export const clock = (iso: string) =>

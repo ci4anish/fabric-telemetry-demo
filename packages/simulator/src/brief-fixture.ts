@@ -1,4 +1,4 @@
-import type { ApiClient } from './api-client';
+import type { ApiClient, ShopApi } from './api-client';
 import type { Gateway } from './gateway';
 import type { Scheduler } from './scheduler';
 
@@ -55,7 +55,7 @@ const scriptMs = (hhmmss: string) => {
 
 export interface BriefStepContext {
   siteId: string;
-  api: ApiClient;
+  api: ShopApi;
   gateway: Gateway;
   /** When the script started (09:00 in script time), for the replay. */
   start: Date;
