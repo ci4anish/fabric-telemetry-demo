@@ -20,10 +20,10 @@ Repo https://github.com/ci4anish/fabric-telemetry-demo; its root holds the code 
 **Verify:** `git remote -v` shows the GitHub repo; first commit pushed.
 **Result:** 2026-12-01: PRD, plan, lessons, UX drafts and CLAUDE.md pushed to `main`. The brief and job-description PDFs are git-ignored.
 
-### 0.2 Workspaces scaffold `[ ]`
+### 0.2 Workspaces scaffold `[x]`
 npm workspaces: `apps/api` (NestJS on Fastify), `apps/web` (React + Vite + TypeScript + Tailwind), `packages/shared` (zod schemas, types), `packages/simulator` (plain TS, no DOM or Node APIs in its core). Shared tsconfig, Prettier, minimal ESLint.
 **Verify:** `npm run build` builds all four packages; `apps/web` imports a type from `packages/shared`.
-**Result:**
+**Result:** 2026-12-01: `npm run build` builds shared, simulator, api and web; `apps/web/src/App.tsx` imports `type Signal` and `SIGNALS` from `@steelview/shared` and type-checks. Versions pinned to established lines (NestJS 11, TypeScript 5.9, Vite 7, Vitest 3, ESLint 9, Tailwind 4) rather than the newest majors. Shared and simulator compile to CommonJS for Node; the web consumes both from source through a Vite alias, so the browser bundle never touches the CommonJS build. The simulator's tsconfig has `lib: ES2022` and no `types`, so DOM or Node APIs in its core fail to compile.
 
 ### 0.3 Docker and one-command start `[ ]`
 Multi-stage Dockerfile: builds web and api; the api serves the built web as static files. `docker-compose.yml`: `db` (Postgres 16) + `app`; `GET /healthz` checks the DB connection.

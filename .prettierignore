@@ -1,0 +1,7 @@
+node_modules
+dist
+coverage
+apps/api/drizzle/meta
+docs/ux
+*.md
+package-lock.json
