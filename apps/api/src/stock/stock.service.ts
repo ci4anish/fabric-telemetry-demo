@@ -6,6 +6,7 @@ import {
   receiveRequest,
   reverseRequest,
   scrapRequest,
+  transformRequest,
   type LotDto,
 } from '@steelview/shared';
 import Decimal from 'decimal.js';
@@ -23,6 +24,7 @@ import {
   type Tx,
 } from './run-stock-command';
 import { StockRepository } from './stock.repository';
+import { CutError, planCut, type CutOutput, type CutPlan } from './transform';
 
 type In<S extends z.ZodType> = z.output<S>;
 export type LotRow = typeof lots.$inferSelect;
@@ -329,6 +331,152 @@ export class StockService {
             reverses_movement_id: m.movement_id,
             reason: req.reason,
           })),
+      };
+    });
+  }
+
+  /**
+   * Cutting (PRD 7): one plate or remnant becomes part batches for jobs, at most one remnant and
+   * scrap, in one command. Output lot ids derive from the command id, so two parallel cuts can never
+   * try to create the same lot; the loser of a race on the input finds it consumed (409).
+   */
+  transform(key: string, req: In<typeof transformRequest>): Promise<CommandOutcome> {
+    return this.run('transform', key, req, async ({ tx, siteId, commandId, now }) => {
+      const input = await this.lot(tx, siteId, req.input_lot);
+      if (input.kind !== 'plate' && input.kind !== 'remnant') {
+        throw unprocessable(
+          'INPUT_NOT_CUTTABLE',
+          `lot ${input.lot_id} is a ${input.kind}; only plates and remnants are cut`,
+        );
+      }
+      const batches = req.outputs.filter((o) => o.kind === 'part_batch');
+      const remnants = req.outputs.filter((o) => o.kind === 'remnant');
+      if (batches.length === 0)
+        throw unprocessable('NO_PART_BATCH', 'a cut produces at least one part batch');
+      if (remnants.length > 1)
+        throw unprocessable('ONE_REMNANT', 'at most one remnant per cut (PRD 7)');
+      for (const b of batches) await this.requireJob(tx, siteId, b.job);
+      const L = new Decimal(input.length_mm!);
+      const W = new Decimal(input.width_mm!);
+      for (const r of remnants) {
+        const [l, w] = [new Decimal(r.length_mm), new Decimal(r.width_mm)];
+        const fits = (l.lte(L) && w.lte(W)) || (l.lte(W) && w.lte(L));
+        if (!fits || l.isZero() || w.isZero()) {
+          throw unprocessable(
+            'REMNANT_DOES_NOT_FIT',
+            `remnant ${r.length_mm} × ${r.width_mm} does not fit in ${input.length_mm} × ${input.width_mm}`,
+          );
+        }
+      }
+      const [material] = await tx
+        .select()
+        .from(materials)
+        .where(and(eq(materials.site_id, siteId), eq(materials.material_id, input.material_id)));
+
+      const short = commandId.replace(/-/g, '').slice(0, 8);
+      const perJob = new Map<string, number>();
+      const outputs: CutOutput[] = req.outputs.map((o) => {
+        if (o.kind === 'remnant') return { ...o, lot_id: `${input.lot_id}-R-${short}` };
+        const n = (perJob.get(o.job) ?? 0) + 1;
+        perJob.set(o.job, n);
+        return { ...o, lot_id: `${o.job}-B-${short}${n > 1 ? `-${n}` : ''}` };
+      });
+      const bin = scrapLotId(input.material_id);
+      let cut: CutPlan | null = null;
+
+      return {
+        lock: [input.lot_id],
+        ensure: [
+          {
+            site_id: siteId,
+            lot_id: bin,
+            kind: 'scrap',
+            material_id: input.material_id,
+            created_at: now,
+          },
+        ],
+        // new lots inherit material, thickness and heat, and point at their parent (lineage)
+        create: outputs.map((o) => ({
+          site_id: siteId,
+          lot_id: o.lot_id,
+          kind: o.kind,
+          material_id: input.material_id,
+          heat_number: input.heat_number,
+          parent_lot_id: input.lot_id,
+          thickness_mm: input.thickness_mm,
+          length_mm: o.kind === 'remnant' ? o.length_mm : null,
+          width_mm: o.kind === 'remnant' ? o.width_mm : null,
+          job_id: o.kind === 'part_batch' ? o.job : null,
+          created_at: now,
+        })),
+        build: ({ balances, reservedByJob }) => {
+          const b = balances.get(input.lot_id)!;
+          if (b.held_pcs > 0) throw conflict('INPUT_HELD', `lot ${input.lot_id} is on hold`);
+          if (b.on_hand_pcs !== 1)
+            throw conflict(
+              'INPUT_CONSUMED',
+              `lot ${input.lot_id} has ${b.on_hand_pcs} pcs on hand; it was already cut or used`,
+            );
+          try {
+            cut = planCut(
+              {
+                ...input,
+                thickness_mm: input.thickness_mm!,
+                length_mm: input.length_mm!,
+                width_mm: input.width_mm!,
+                density_kg_per_m3: material!.density_kg_per_m3,
+                on_hand_kg: b.on_hand_kg,
+                value: b.value,
+              },
+              outputs,
+              req.scrap_mass_kg,
+            );
+          } catch (err) {
+            if (err instanceof CutError) throw unprocessable(err.code, err.message, err.details);
+            throw err;
+          }
+          // a 1-piece lot can be reserved for at most one job; its reservation ends with the cut
+          const reservedJob =
+            [...(reservedByJob.get(input.lot_id) ?? [])].find(([, n]) => n > 0)?.[0] ?? null;
+          return [
+            {
+              type: 'transform',
+              lot_id: input.lot_id,
+              job_id: reservedJob,
+              d_on_hand_pcs: -1,
+              d_reserved_pcs: -b.reserved_pcs,
+              d_on_hand_kg: neg(b.on_hand_kg),
+              d_value: neg(b.value),
+            },
+            ...cut.outputs.map((o): MovementDraft => ({
+              type: 'transform',
+              lot_id: o.lot_id,
+              job_id: o.kind === 'part_batch' ? o.job : null,
+              d_on_hand_pcs: o.kind === 'part_batch' ? o.qty_pcs : 1,
+              d_on_hand_kg: o.mass_kg,
+              d_value: o.value,
+            })),
+            { type: 'transform', lot_id: bin, d_on_hand_kg: cut.scrap_kg, d_value: '0' },
+          ];
+        },
+        details: () => {
+          const c = cut!;
+          return {
+            input_lot: input.lot_id,
+            input_kg: c.input_kg,
+            outputs_kg: c.outputs_kg,
+            scrap_declared_kg: c.scrap_declared_kg,
+            scrap_kg: c.scrap_kg,
+            difference_kg: c.difference_kg,
+            outputs: c.outputs.map((o) => ({
+              lot_id: o.lot_id,
+              kind: o.kind,
+              area_mm2: o.area_mm2,
+              mass_kg: o.mass_kg,
+              value: o.value,
+            })),
+          };
+        },
       };
     });
   }

@@ -3,7 +3,12 @@ import { businessId, siteId } from './ids';
 
 /** Mass, money and dimensions travel as decimal strings, never JSON numbers (CLAUDE.md). */
 export const decimalString = (scale: number) =>
-  z.string().regex(new RegExp(`^\\d{1,12}(\\.\\d{1,${scale}})?$`), `a non-negative decimal string with at most ${scale} decimals`);
+  z
+    .string()
+    .regex(
+      new RegExp(`^\\d{1,12}(\\.\\d{1,${scale}})?$`),
+      `a non-negative decimal string with at most ${scale} decimals`,
+    );
 
 export const registerMaterialsRequest = z.strictObject({
   materials: z
@@ -36,15 +41,42 @@ export const receiveRequest = z
     on_hold: z.boolean().default(false),
     hold_reason: z.string().min(1).max(500).nullable().default(null),
   })
-  .refine((r) => !r.on_hold || r.hold_reason !== null, { message: 'on_hold needs a hold_reason', path: ['hold_reason'] });
+  .refine((r) => !r.on_hold || r.hold_reason !== null, {
+    message: 'on_hold needs a hold_reason',
+    path: ['hold_reason'],
+  });
 
 /** reserve / release / issue: by a specific lot for a job (PRD 6.1). */
-export const lotJobRequest = z.strictObject({ ...base, lot: businessId, job: businessId, qty_pcs: qty.default(1) });
-export const consumeRequest = z.strictObject({ ...base, lot: businessId, job: businessId, qty_pcs: qty });
-export const scrapRequest = z.strictObject({ ...base, lot: businessId, qty_pcs: qty.default(1), reason: z.string().min(1).max(500) });
-export const holdRequest = z.strictObject({ ...base, lot: businessId, qty_pcs: qty.default(1), reason: z.string().min(1).max(500) });
+export const lotJobRequest = z.strictObject({
+  ...base,
+  lot: businessId,
+  job: businessId,
+  qty_pcs: qty.default(1),
+});
+export const consumeRequest = z.strictObject({
+  ...base,
+  lot: businessId,
+  job: businessId,
+  qty_pcs: qty,
+});
+export const scrapRequest = z.strictObject({
+  ...base,
+  lot: businessId,
+  qty_pcs: qty.default(1),
+  reason: z.string().min(1).max(500),
+});
+export const holdRequest = z.strictObject({
+  ...base,
+  lot: businessId,
+  qty_pcs: qty.default(1),
+  reason: z.string().min(1).max(500),
+});
 /** Reverses a whole command, never a single movement (PRD 5.6). */
-export const reverseRequest = z.strictObject({ ...base, command_id: z.uuid(), reason: z.string().min(1).max(500) });
+export const reverseRequest = z.strictObject({
+  ...base,
+  command_id: z.uuid(),
+  reason: z.string().min(1).max(500),
+});
 
 /** POST /v1/stock/transform: cutting (PRD 7.1). */
 export const transformRequest = z.strictObject({
@@ -53,8 +85,17 @@ export const transformRequest = z.strictObject({
   outputs: z
     .array(
       z.discriminatedUnion('kind', [
-        z.strictObject({ kind: z.literal('part_batch'), job: businessId, qty_pcs: qty, part_area_mm2: decimalString(1) }),
-        z.strictObject({ kind: z.literal('remnant'), length_mm: decimalString(1), width_mm: decimalString(1) }),
+        z.strictObject({
+          kind: z.literal('part_batch'),
+          job: businessId,
+          qty_pcs: qty,
+          part_area_mm2: decimalString(1),
+        }),
+        z.strictObject({
+          kind: z.literal('remnant'),
+          length_mm: decimalString(1),
+          width_mm: decimalString(1),
+        }),
       ]),
     )
     .min(1)
@@ -116,4 +157,6 @@ export interface StockCommandResultDto {
   lots: Record<string, BalanceDto>;
   /** transform only: the lots it created. */
   created_lots?: string[];
+  /** transform only: masses, the reconciliation difference and the value shares. */
+  details?: Record<string, unknown>;
 }

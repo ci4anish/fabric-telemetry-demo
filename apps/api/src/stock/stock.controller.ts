@@ -19,6 +19,7 @@ import {
   reverseRequest,
   scrapRequest,
   siteQuerySchema,
+  transformRequest,
   type LotDto,
   type StockCommandResultDto,
 } from '@steelview/shared';
@@ -138,6 +139,15 @@ export class StockController {
     @Res({ passthrough: true }) r: FastifyReply,
   ) {
     return reply(r, await this.stock.reverse(key(k), b));
+  }
+
+  @Post('stock/transform')
+  async transform(
+    @Headers('idempotency-key') k: string,
+    @Body(new ZodPipe(transformRequest)) b: z.output<typeof transformRequest>,
+    @Res({ passthrough: true }) r: FastifyReply,
+  ) {
+    return reply(r, await this.stock.transform(key(k), b));
   }
 
   @Get('stock/lots')

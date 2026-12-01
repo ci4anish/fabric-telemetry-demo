@@ -49,6 +49,8 @@ export interface CommandPlan {
   build(state: LedgerState): MovementDraft[];
   /** The currency of new movements when the lots have none yet (receive). */
   currency?: string;
+  /** Extra result fields, read after build (e.g. a cut's mass and value summary). */
+  details?: () => Record<string, unknown>;
 }
 
 export interface CommandOutcome {
@@ -221,6 +223,7 @@ export class StockCommandRunner {
             .map((id) => [id, balanceDto(after.get(id)!)]),
         ),
         ...(newIds.length > 0 ? { created_lots: newIds } : {}),
+        ...(p.details ? { details: p.details() } : {}),
       };
       await tx
         .update(stockCommands)
