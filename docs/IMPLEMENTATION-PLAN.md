@@ -40,10 +40,10 @@ Vitest in api and packages; compose `test` service with its own Postgres, runnin
 **Verify:** `docker compose run --rm test` runs a trivial unit test and a trivial DB test, both green, from a fresh clone; `DATABASE_URL=… npm test` does the same against a local Postgres.
 **Result:** 2026-12-01: `docker compose run --rm test` starts `test-db` (Postgres 16 on tmpfs, compose profile `test`) and runs shared, simulator and api suites: all green; `DATABASE_URL=postgres://…/steelview_test npm test` gives the same result against the sandbox's local Postgres 16. `unplugin-swc` + `@swc/core` provide decorator metadata (no surprises, well under the hour budget). A Vitest global setup applies migrations once; tests isolate by creating their own site instead of truncating (PRD 10.4). `@nestjs/testing` added as a dev dependency (part of NestJS). Without `DATABASE_URL` the api suite stops with a message naming both ways to run it.
 
-### 0.6 SSE spike `[ ]`
+### 0.6 SSE spike `[x]`
 `GET /v1/sites/:site/stream` (SSE) sending a heartbeat event every 2 s from a `@nestjs/schedule` interval.
 **Verify:** `curl -N` receives an event every 2 s for 5 minutes without a drop. (The same check is repeated on Railway in 9.1; doing an early deploy here is optional and needs the user's Railway setup.)
-**Result:**
+**Result:** 2026-12-01: `curl -N /v1/sites/demo/stream` against the built api for 300 s: 151 `heartbeat` events, intervals 1.993–2.012 s, no drop. One `@Interval` (`@nestjs/schedule`) fans out to per-site RxJS subjects; a site's subject exists only while it has clients. No early Railway deploy (needs the owner's setup; repeated in 9.1). The automated SSE test comes with the real stream in 7.1.
 
 ---
 
