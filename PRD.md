@@ -732,7 +732,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
    - "Needs confirmation" list with Confirm / Correct, writing `production_confirmations` (2.3, 2.5, 4.3).
    - A cell flashes briefly when the server changes it.
 - The age ("12 s ago") is ticked by the client every second; the server pushes changes and live ↔ stale transitions (3.3) within the brief's 5 s.
-- Not drawn yet, to build: first visit with no runs (empty state with Start), machines in `NO DATA`, and a banner when the SSE connection itself drops ("Reconnecting… everything on this page may be stale").
+- Not drawn yet, to build: machines in `NO DATA`, and a banner when the SSE connection itself drops ("Reconnecting… everything on this page may be stale").
 
 ### 9.2 Animation
 
@@ -740,12 +740,12 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 - Build order: backend and fixture tests first, the animation last.
 - The user asked for the animation to be as beautiful as possible: it is a first-class part of the demo, not decoration.
 
-## 10. Simulator, demo runs, fixture tests — status: agreed
+## 10. Simulator, demo sites, fixture tests — status: agreed
 
 ### 10.1 Simulator in the browser
 
 - The whole workflow is simulated in the browser tab: creating jobs, operators opening sessions, machines working, gateways buffering and sending. The gateway is frontend code that sends events to the backend, buffers them while the link is cut and replays them.
-- **It talks to the backend only through public APIs** (`/v1/jobs`, `/v1/sessions`, `/v1/ingest`, registry endpoints). The backend has no "simulation mode"; real gateways and a real quoting module would use the same APIs.
+- **It talks to the backend only through public APIs** (`/v1/sites` and registry endpoints, `/v1/jobs`, `/v1/sessions`, `/v1/ingest`). The backend has no "simulation mode"; real gateways and a real quoting module would use the same APIs.
 - **Jobs are created by the simulator** via `POST /v1/jobs` (job + operations with planned qty and effort), standing in for the quoting module of set A. README: in the real system jobs come from accepted quotes.
 - **One clock: every timestamp is real.** The simulator plays scenarios faster (the brief's 35-minute outage lasts ~35 s, a 25-minute counting stretch ~25 s), but each event's `observed_at` is the real moment it is produced, and sessions get real server time. So staleness (`now − last_seen_at`), the data-gap threshold, heartbeats (every 10 s), session joins and SSE ages all compare real times. There is no "shift time" in the UI.
   - Rejected: stamping events with a compressed "shift time". The server's `now` and `opened_at` are real, so staleness, session joins and plausibility would compare two incomparable clocks.
@@ -757,20 +757,17 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 - **Disturbances** on a chosen machine, on top of either scenario: cut network, restore + replay, restart machine (counter reset), restart gateway (new `adapter_instance_id`), duplicate burst, shuffle delivery order, unknown signal (quarantine), malformed event (rejected).
 - Option, decided with scope: when a cutter finishes a plate, the simulator also calls the stock `transform` command.
 
-### 10.3 Demo runs: one at a time, each from zero
+### 10.3 One site per browser tab
 
-```
-demo_runs
-  run_id PK, site_id (new site per run), scenario ('normal_shift' | 'brief_fixture'),
-  started_at, ended_at, end_reason ('stopped' | 'finished' | 'abandoned'),
-  lease_expires_at (all UTC)
-```
+Isolation instead of coordination: every simulation gets its own factory, so simulations never conflict and nothing needs locking.
 
-- **Every run creates a new site** (`site_id = run-0412`); the simulator registers that site's machines, materials and plates, and everything it creates (jobs, sessions, events, stock movements) belongs to it. Each run starts from zero without deleting anything; earlier runs stay as history. Fixture tests get the same isolation (one site per test).
-- **Only one active run:** `CREATE UNIQUE INDEX one_active_run ON demo_runs ((true)) WHERE ended_at IS NULL`; a second start gets `409 SIMULATION_ALREADY_RUNNING`.
-- **Lease against abandoned tabs:** the running tab renews `lease_expires_at = now + 60 s` every 10 s. A start attempt first closes a run whose lease expired (`end_reason = 'abandoned'`).
-- **Another visitor while a run is active** sees "A simulation is running in another browser" (run, scenario, last sign of life), watches the server band of that run live (the simulated floor exists only in the holder's tab) and can **"Stop it and start mine"**.
-- **No active run:** run picker (Normal shift / Brief fixture) + Start; the server band shows the last run, all machines stale.
+- **Start** (scenario: Normal shift or Brief fixture) calls `POST /v1/sites` (a new site, e.g. `run-7f3a`, with `created_at` and the scenario name), registers that site's machines, materials and plates, and navigates to `/sites/run-7f3a`. Everything the simulator creates (jobs, sessions, events, stock movements) belongs to that site. Each start begins from zero without deleting anything.
+- **The URL carries the site id; the SSE stream is per site.** Two reviewers opening the link at the same time each press Start and get two factories that never meet.
+- **The simulation lives in the tab that started it.** Stop, closing the tab or a reload ends it; the site stays. Opening `/sites/<id>` in a tab that is not simulating it (a reload, a shared link) shows that site's server state, its machines going `STALE`, plus a **Start new** button.
+- **No site in the URL:** a simple screen with the scenario picker and Start.
+- Fixture tests get the same isolation: one site per test.
+- README: old demo sites accumulate; a cleanup job would remove them.
+- Rejected: **one global run at a time** (`demo_runs`, a partial unique index for one active run, a 60 s lease against abandoned tabs, a "running in another browser" screen with take-over). It was distributed coordination built only for the demo; per-tab sites remove the conflict instead of managing it.
 
 ### 10.4 Fixture tests
 
@@ -789,11 +786,11 @@ demo_runs
 
 ```
 Browser (React + Vite)
-  simulator (packages/simulator) ── POST /v1/jobs · /v1/sessions · /v1/ingest · /v1/demo-runs ──┐
+  simulator (packages/simulator) ── POST /v1/sites · /v1/jobs · /v1/sessions · /v1/ingest ──────┐
   Machines page (Motion conveyor + Steelview band) ◄── SSE ──────────────────────────────────┐  │
                                                                                              │  ▼
 NestJS on Fastify: IngestModule · TelemetryModule (buildTimeline) · SessionsModule · StockModule ·
-                   JobsModule · DemoRunsModule · LiveModule (SSE stream per site + 2 s ticker)
+                   JobsModule · SitesModule (registry) · LiveModule (SSE stream per site + 2 s ticker)
   │ Drizzle
 PostgreSQL 16 (btree_gist for session EXCLUDE, stock triggers, CHECK constraints)
 ```
@@ -868,4 +865,5 @@ Possible improvements, not in the demo:
 - Auto-close open sessions at shift end (4.3).
 - Sessions recorded through the gateway, so sessions and telemetry share one clock (4.4).
 - Several backend instances via Postgres `LISTEN/NOTIFY` (11.0a).
+- Cleanup of old demo sites (10.3).
 - Per-gateway API keys bound to a site (11.0b).

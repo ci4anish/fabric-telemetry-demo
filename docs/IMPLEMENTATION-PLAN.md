@@ -54,9 +54,9 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 **Verify:** integration test creates a site with four machines and reads them back.
 **Result:**
 
-### 1.2 Demo runs `[ ]`
-`demo_runs`; start (creates a new site), renew lease, stop, current run; `one_active_run` partial unique index; a start first closes a run whose lease expired (`abandoned`).
-**Verify:** tests: second start while one is active → 409 `SIMULATION_ALREADY_RUNNING`; with the clock moved past the lease, a start succeeds and the old run ends `abandoned`; two parallel starts → exactly one succeeds.
+### 1.2 Demo sites `[ ]`
+`POST /v1/sites` creates a site with `created_at` and scenario name; the SSE stream and every read endpoint are scoped by site (PRD 10.3).
+**Verify:** two sites created in parallel with the same machine ids keep fully separate events, sessions and stock.
 **Result:**
 
 ---
@@ -172,13 +172,13 @@ Snapshot on connect, then changes after commits of ingest, sessions, jobs and co
 ## Phase 8 — Frontend (ask the user before starting)
 
 ### 8.1 Steelview band `[ ]`
-Tailwind tokens from the UX draft; machine table, job progress, ingest results, needs-confirmation with Confirm / Correct; TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; empty state (no runs yet); flash on changed cells; works at phone width.
+Tailwind tokens from the UX draft; machine table, job progress, ingest results, needs-confirmation with Confirm / Correct; TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 
-### 8.2 Run bar `[ ]`
-No run: scenario picker + Start. Running here: run id, Stop, lease renewal every 10 s. Running elsewhere: notice + "Stop it and start mine". Hide / show simulator.
-**Verify:** two browsers: second sees watch-only; take-over works; closing the first tab → after 60 s Start is offered.
+### 8.2 Start and run bar `[ ]`
+No site in the URL: scenario picker + Start (creates a site, navigates to `/sites/<id>`). Simulating here: site id, Stop, Hide / show simulator. Site opened without a running simulation (reload, shared link): server state + "Start new".
+**Verify:** two browsers start at the same time and get two independent factories; reloading a simulating tab shows that site going stale and offers Start new.
 **Result:**
 
 ### 8.3 Simulator in the browser `[ ]`

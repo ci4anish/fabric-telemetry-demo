@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start a simulated factory</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5FD1}a:hover{color:#0F3F99}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; min-height: 760px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 40px">
+
+  <header style="display: flex; flex-direction: column; gap: 4px">
+    <span style="font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #4A5361">Steelview</span>
+    <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em">Machines</h1>
+  </header>
+
+  <section style="align-self: center; width: 100%; max-width: 760px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E8DCC8">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 22px; font-weight: 700">Start a simulated factory</h2>
+      <p style="margin: 0; font-size: 15px; line-height: 1.5; color: #3A414C">The simulator plays the shop floor in this tab: orders, operators, machines and their gateways. Steelview receives its events through the real API and shows what it knows. Each start is a factory of its own, so nobody else's simulation mixes with yours.</p>
+    </div>
+
+    <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 12px">
+      <legend style="font-size: 13px; font-weight: 600; margin-bottom: 10px">Scenario</legend>
+      <label style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 10px; border: 2px solid #14181F; background: #FBF7F1; cursor: pointer">
+        <input type="radio" name="scenario" checked style="width: 20px; height: 20px; margin: 2px 0 0">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 15px; font-weight: 600">Normal shift</span>
+          <span style="font-size: 13px; color: #4A5361; line-height: 1.45">Orders keep arriving, operators scan them onto machines, machines run and report. Runs until you stop it. Disturb any machine while it runs.</span>
+        </span>
+      </label>
+      <label style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 10px; border: 1px solid #D9CBB3; background: #FFFFFF; cursor: pointer">
+        <input type="radio" name="scenario" style="width: 20px; height: 20px; margin: 2px 0 0">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 15px; font-weight: 600">Brief fixture</span>
+          <span style="font-size: 13px; color: #4A5361; line-height: 1.45">cutter-01 plays the take-home script, faster than real time: duplicates, out-of-order delivery, counter reset, outage, full replay. Expect 42 parts on J-100 · op 10. Ends by itself.</span>
+        </span>
+      </label>
+    </fieldset>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
+      <button type="button" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 8px; border: 1px solid #14181F; background: #14181F; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>
+        Start
+      </button>
+      <span style="font-size: 13px; color: #4A5361">Closing or reloading the tab ends the simulation; the factory and its data stay.</span>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":760}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
