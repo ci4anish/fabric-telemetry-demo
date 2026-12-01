@@ -122,10 +122,10 @@ Implementation note: run `buildTimeline` once per machine over the window, then 
 
 ## Phase 5 — Simulator core and the brief's telemetry fixture (PRD 10)
 
-### 5.1 Simulator engine `[ ]`
+### 5.1 Simulator engine `[x]`
 `packages/simulator`: scenario engine with an injectable clock and transport (fetch); gateway that collects events and sends one batch per second (PRD 10.1), with buffer, link cut / restore, replay, restart (new `adapter_instance_id`); brief fixture script for cutter-01.
 **Verify:** unit tests: buffered events are replayed in full; restart resets `source_sequence`; a gateway never sends more than one batch per second.
-**Result:**
+**Result:** 2026-12-01: `packages/simulator/src/gateway.test.ts`: 210 heartbeats buffered while the link is cut go out as one batch, in order, after restore; restart → new `adapter_instance_id`, sequence 1; ten flushes within a second → one request, the next only after 1000 ms of clock time, and none while a slow request is in flight; a 503 or a lost response keeps the batch and the resend carries the same event ids; duplicate burst, unknown signal and malformed event; the scheduler runs tasks in time order on the fake clock. Parts: `ApiClient` (public endpoints only, over an injected `fetch`), `Gateway` (buffer, one batch per second, cut/restore, lost response, restart, duplicate burst, shuffle, unknown signal, malformed), `Scheduler` (discrete events on a `SimClock`: real timers in the browser, a fake clock that jumps in fixture tests), and `scheduleBriefFixture` for cutter-01 (the reconstruction described in 3.1, now as a script: the 09:20 reading sent twice in one batch; the 09:32 batch reaches the server but its response is lost, so the 10:07 replay repeats it). No DOM or Node APIs: `fetch`, `setTimeout` and `crypto.randomUUID` are declared minimally and injectable. Tests resolve `@steelview/shared` from source, so they need no build.
 
 ### 5.2 Fixture test (telemetry) `[ ]`
 Simulator in Node against the real API and DB, fake clock, fresh site: plays the brief script with its literal timestamps (09:00 …), moving the injected clock step by step; no speed-up.

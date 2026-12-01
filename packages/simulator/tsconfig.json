@@ -8,5 +8,6 @@
     "lib": ["ES2022"],
     "types": []
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["vitest.config.ts"]
 }
