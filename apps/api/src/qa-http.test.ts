@@ -1,6 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { get as httpGet, type IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SitesService } from './sites/sites.service';
 import { IMMUTABLE, REVALIDATE, cacheHeaders } from './static';
@@ -102,5 +104,90 @@ describe('cache headers work with either @fastify/static setHeaders target', () 
     const reply: Record<string, string> = {};
     cacheHeaders({ header: (k: string, v: string) => (reply[k] = v) }, '/w/index.html');
     expect(reply['cache-control']).toBe(REVALIDATE);
+  });
+});
+
+describe('pre-compressed assets, never a compressed live stream', () => {
+  let t: TestApp;
+  let base: string;
+  const dist = mkdtempSync(path.join(tmpdir(), 'sv-web-'));
+  const js = `export const rows = ${JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ machine: `cutter-${i}`, state: 'RUNNING' })))};\n`;
+  beforeAll(async () => {
+    mkdirSync(path.join(dist, 'assets'));
+    writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Steelview</title>');
+    writeFileSync(path.join(dist, 'assets', 'index-abc123.js'), js);
+    // the same step the web build runs after vite build (an ES module: imported dynamically)
+    const { precompress } = await import('../../web/scripts/precompress.mjs');
+    expect(precompress(path.join(dist, 'assets')).map((w) => path.basename(w.file))).toEqual([
+      'index-abc123.js.br',
+      'index-abc123.js.gz',
+    ]);
+    t = await createTestApp('2026-03-02T10:00:00Z', { webDist: dist });
+    await t.app.listen(0, '127.0.0.1');
+    base = await t.app.getUrl();
+  });
+  afterAll(async () => {
+    await t.close();
+    rmSync(dist, { recursive: true, force: true });
+  });
+
+  const asset = (encoding?: string) =>
+    t.app.inject({
+      method: 'GET',
+      url: '/assets/index-abc123.js',
+      headers: encoding ? { 'accept-encoding': encoding } : {},
+    });
+
+  it('/assets/*.js with accept-encoding: br comes back brotli, typed as JavaScript, cacheable per encoding', async () => {
+    const res = await asset('br, gzip');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-encoding']).toBe('br');
+    expect(res.headers['content-type']).toMatch(/javascript/);
+    expect(res.headers['cache-control']).toBe(IMMUTABLE);
+    expect(res.headers.vary).toMatch(/accept-encoding/i);
+    expect(brotliDecompressSync(res.rawPayload).toString()).toBe(js);
+    expect(res.rawPayload.length).toBeLessThan(js.length / 4);
+  });
+
+  it('gzip-only clients get gzip, clients without accept-encoding get the plain file', async () => {
+    const gz = await asset('gzip');
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    expect(gunzipSync(gz.rawPayload).toString()).toBe(js);
+    const plain = await asset();
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body).toBe(js);
+    expect(plain.headers.vary).toMatch(/accept-encoding/i);
+  });
+
+  it('the SSE stream is never encoded, even when the client accepts every encoding', async () => {
+    const site = (
+      await t.app.inject({ method: 'POST', url: '/v1/sites', payload: { scenario: 'test' } })
+    ).json().site_id as string;
+    const { headers, first } = await new Promise<{
+      headers: IncomingHttpHeaders;
+      first: string;
+    }>((resolve, reject) => {
+      const req = httpGet(
+        `${base}/v1/sites/${site}/stream`,
+        { headers: { accept: 'text/event-stream', 'accept-encoding': 'br, gzip, deflate, *' } },
+        (res) => {
+          let text = '';
+          res.on('data', (chunk: Buffer) => {
+            text += chunk.toString('utf8');
+            // the first full event (the snapshot) is enough
+            if (!/^(event|data):/m.test(text) || !text.includes('\n\n', text.search(/^data:/m)))
+              return;
+            resolve({ headers: res.headers, first: text });
+            req.destroy();
+          });
+        },
+      );
+      req.on('error', reject);
+      setTimeout(() => reject(new Error('no SSE data within 5 s')), 5000);
+    });
+    expect(headers['content-type']).toMatch(/text\/event-stream/);
+    expect(headers['content-encoding']).toBeUndefined();
+    // plain SSE text arrives at once, not a compressed block held back until it fills
+    expect(first).toMatch(/^data: \{/m);
   });
 });

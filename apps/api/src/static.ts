@@ -17,9 +17,13 @@ type HeaderTarget =
  * so a resolution change in an image can never turn every page into a 500.
  */
 export const cacheHeaders = (res: HeaderTarget, filePath: string) => {
-  const value = filePath.split(path.sep).includes('assets') ? IMMUTABLE : REVALIDATE;
-  if ('setHeader' in res) res.setHeader('cache-control', value);
-  else res.header('cache-control', value);
+  const hashed = filePath.split(path.sep).includes('assets');
+  const set = (name: string, value: string) =>
+    'setHeader' in res ? res.setHeader(name, value) : res.header(name, value);
+  set('cache-control', hashed ? IMMUTABLE : REVALIDATE);
+  // assets exist as plain, .br and .gz: a cache must keep them apart (@fastify/static 8 does not
+  // add this itself)
+  if (hashed) set('vary', 'accept-encoding');
 };
 
 /**
@@ -40,6 +44,9 @@ export async function serveWeb(
     root,
     wildcard: false,
     cacheControl: false,
+    // the build writes .br and .gz next to each asset (apps/web/scripts/precompress.mjs); nothing
+    // is compressed per request, so the live stream (text/event-stream) is never buffered
+    preCompressed: true,
     setHeaders: cacheHeaders,
   });
   // Nest owns the not-found handler, so the SPA fallback is a wildcard GET route; Fastify prefers
