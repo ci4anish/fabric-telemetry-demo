@@ -68,7 +68,8 @@ export class IngestService {
               observed_at: observedAt,
               received_at: now,
               signal: e.signal,
-              value: e.value,
+              // raw value as received; a heartbeat's JSON null must not become SQL NULL
+              value: sql`${JSON.stringify(e.value)}::jsonb`,
               unit: e.unit,
               quality: e.quality,
               mapping_version: e.mapping_version,

@@ -4,3 +4,4 @@ export * from './ids';
 export * from './ingest';
 export * from './registry';
 export * from './signals';
+export * from './telemetry';

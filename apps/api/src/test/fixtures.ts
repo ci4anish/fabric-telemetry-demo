@@ -89,3 +89,53 @@ export const state = (
     observed_at,
     source_sequence: seq,
   });
+
+/** Ingest helper that fails loudly on a non-200. */
+export async function ingest(http: Http, events: unknown[]) {
+  const res = await http.post('/v1/ingest', { events });
+  if (res.status !== 200) throw new Error(`ingest: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body as { results: { status: string }[]; counts: Record<string, number> };
+}
+
+const hhmm = (day: string, time: string) =>
+  `${day}T${time.length === 5 ? `${time}:00` : time}.000Z`;
+
+/**
+ * Envelopes of the brief's cutter-01 script as reconstructed from PRD 2.7 (see 3.1's Result):
+ * heartbeats every 10 s 09:00–10:07:20, readings every 5 min from 09:05 (0…40), restart 09:31,
+ * reading 2 at 09:35; the 09:20 reading is listed twice. One adapter run, sequence in time order.
+ */
+export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelope[] {
+  type Item = { time: string; signal: 'heartbeat' | 'parts_count' | 'state'; value: unknown };
+  const items: Item[] = [];
+  const start = Date.parse(hhmm(day, '09:00'));
+  for (let t = start; t <= Date.parse(hhmm(day, '10:07:20')); t += 10_000) {
+    items.push({ time: new Date(t).toISOString().slice(11, 19), signal: 'heartbeat', value: null });
+  }
+  const readings: [string, number][] = [
+    ['09:05', 0],
+    ['09:10', 8],
+    ['09:15', 16],
+    ['09:20', 24],
+    ['09:25', 32],
+    ['09:30', 40],
+    ['09:35', 2],
+  ];
+  for (const [time, v] of readings) items.push({ time, signal: 'parts_count', value: v });
+  items.push({ time: '09:05', signal: 'state', value: 'RUNNING' });
+  items.push({ time: '09:31', signal: 'state', value: 'STOPPED' });
+  items.push({ time: '09:32', signal: 'state', value: 'RUNNING' });
+  items.sort((a, b) => Date.parse(hhmm(day, a.time)) - Date.parse(hhmm(day, b.time)));
+  const units = { heartbeat: 'none', parts_count: 'count', state: 'state' } as const;
+  const envelopes = items.map((it, i) =>
+    makeEvent(site_id, {
+      signal: it.signal,
+      value: it.value as never,
+      unit: units[it.signal],
+      observed_at: hhmm(day, it.time),
+      source_sequence: i + 1,
+    }),
+  );
+  const r20 = envelopes.find((e) => e.signal === 'parts_count' && e.value === 24)!;
+  return [...envelopes, r20];
+}
