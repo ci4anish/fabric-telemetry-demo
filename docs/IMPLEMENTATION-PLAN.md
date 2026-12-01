@@ -221,6 +221,7 @@ The owner ran deep QA against a local instance (counting, dedup, concurrency and
 - 14: `run-` + 16 hex characters, with up to 5 attempts on a collision, then 409 `SITE_ID_COLLISION`.
 - 15: a body that is not `application/json` is 415; an empty body passes.
 - 16: response compression is not added: `@fastify/compress` waits for the owner.
+- Hotfix after the merge: the first deploy served every page as a 500. The runtime image copied only the root `node_modules`, so production ran `@fastify/static` 10 (hoisted for Nest's adapter) instead of the 8.3.0 that `apps/api` pins and the tests use, and in 10 `setHeaders` receives the reply, not the raw response. Now the image also copies `apps/api/node_modules`, and the header hook works with both. Checked on the built runtime image: it resolves 8.3.0; `/` and SPA routes are 200 `no-cache`, an asset is `immutable`, a missing asset is 404.
 
 ## Phase 10 — Animation, last (postponed)
 

@@ -40,6 +40,9 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=prod-deps /app/node_modules node_modules
+# workspace-local installs (a version that differs from the hoisted one, e.g. @fastify/static 8
+# under apps/api while Nest's adapter hoists 10): without them production runs other versions
+COPY --from=prod-deps /app/apps/api/node_modules apps/api/node_modules
 COPY package.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/

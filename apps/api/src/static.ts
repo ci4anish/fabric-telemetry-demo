@@ -8,12 +8,18 @@ export const IMMUTABLE = 'public, max-age=31536000, immutable';
 /** index.html names the current hashes: always revalidated, so a deploy is picked up at once. */
 export const REVALIDATE = 'no-cache';
 
-const cacheHeaders = (
-  res: { setHeader(name: string, value: string): unknown },
-  filePath: string,
-) => {
-  const hashed = filePath.split(path.sep).includes('assets');
-  res.setHeader('cache-control', hashed ? IMMUTABLE : REVALIDATE);
+type HeaderTarget =
+  | { setHeader(name: string, value: string): unknown }
+  | { header(name: string, value: string): unknown };
+
+/**
+ * `setHeaders` gets the raw response in @fastify/static 8 and the Fastify reply in 10; both work,
+ * so a resolution change in an image can never turn every page into a 500.
+ */
+export const cacheHeaders = (res: HeaderTarget, filePath: string) => {
+  const value = filePath.split(path.sep).includes('assets') ? IMMUTABLE : REVALIDATE;
+  if ('setHeader' in res) res.setHeader('cache-control', value);
+  else res.header('cache-control', value);
 };
 
 /**
