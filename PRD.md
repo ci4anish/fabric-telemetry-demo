@@ -25,8 +25,8 @@ Source: the Steelview take-home brief (PDF kept locally, not in the repo). Built
 | `accepted` | new, valid, known signal/machine/mapping | `telemetry_events` | no |
 | `duplicate` | `event_id` already stored with the same payload hash (see 1.4) | — | no |
 | `conflict` | `event_id` already stored with a different payload hash (see 1.4) | warning log only | no |
-| `quarantined` | valid envelope, but unknown `signal`, `machine_id` or `mapping_version` | `telemetry_quarantine` | no |
-| `rejected` | malformed envelope (schema validation fails, `observed_at` > 1 min in the future) | `ingest_rejections` | no |
+| `quarantined` | valid envelope, but unknown `signal` or unregistered `machine_id` | `parked_events` (`kind = quarantined`) | no |
+| `rejected` | malformed envelope (schema validation fails, `observed_at` > 1 min in the future) | `parked_events` (`kind = rejected`) | no |
 | (HTTP 5xx / timeout) | server failure | — | **yes** |
 
 ### 1.3 Event store — `telemetry_events` (append-only, insert only)
@@ -87,16 +87,17 @@ Rejected after review: a second guard on the natural key `UNIQUE (adapter_instan
 
 - Not adopted (README "how to strengthen"): **epoch + sequence**. The gateway persists a monotonic boot number, so `(boot_number, source_sequence)` gives a clock-free total order, like Kafka offsets. Rejected because the brief orders by `observed_at`, the business needs real time anyway, minute-level precision is enough, and a persisted boot number is lost when a gateway is physically replaced.
 
-### 1.5 `telemetry_quarantine`
+### 1.5 `parked_events`: quarantined and rejected in one table
 
-Valid but uninterpretable events: unknown `signal`, unregistered `machine_id`, unknown `mapping_version`.
-- `event_id` PK (replays don't create copies), `raw` jsonb, `reason`, `received_at`.
-- **Release:** after the signal/machine/mapping is registered, quarantined events are copied into `telemetry_events` (idempotent via `event_id`), the quarantine row gets `released_at` (rows are never deleted), and the machine's projection is recomputed.
+Events that did not enter `telemetry_events`, kept for diagnostics and shown as one list in the UI ("the gateway sends a signal we do not know", "the gateway sends garbage").
+- `id` PK, `kind` (`quarantined` | `rejected`), `event_id` (nullable: a malformed event may lack it), `machine_id` (nullable), `reason` (e.g. `unknown_signal: spindle_temp`, `unknown_machine`), `errors` jsonb (validation errors for `rejected`), `raw` jsonb (as received), `received_at`.
+- `UNIQUE (event_id) WHERE event_id IS NOT NULL`, inserted with `ON CONFLICT DO NOTHING`: a replay does not create copies.
+- Insert-only. Nothing is released back into `telemetry_events` in the demo. README: **release from quarantine** after the signal or machine is registered (copy into `telemetry_events`, idempotent via `event_id`).
 
-### 1.6 `ingest_rejections`
+### 1.6 Signals and mapping versions
 
-Malformed events, kept for diagnostics and shown in the UI ("gateway is sending garbage").
-- `id` PK, `event_id` nullable (may be missing or invalid), `raw` jsonb, `errors` jsonb, `received_at`.
+- **Signals are a zod enum in code** (`state | parts_count | heartbeat`), with the expected value type and unit per signal, not a table: the set changes only together with the code that interprets it. An event with any other signal is quarantined.
+- **`mapping_version` is a plain text column** on the event, kept for diagnostics (which events a faulty mapping produced). It is not validated against a registry and never causes quarantine. README: a registry of mapping versions.
 
 ### 1.7 Data model (ingest)
 
@@ -104,8 +105,6 @@ Malformed events, kept for diagnostics and shown in the UI ("gateway is sending 
 erDiagram
     sites ||--o{ machines : "has"
     machines ||--o{ telemetry_events : "emits"
-    signals ||--o{ telemetry_events : "defines meaning of"
-    mapping_versions ||--o{ telemetry_events : "translated by"
 
     sites {
         text site_id PK
@@ -118,18 +117,6 @@ erDiagram
         text name
     }
 
-    signals {
-        text signal PK "state / parts_count / heartbeat"
-        text value_type "enum / integer / none"
-        text expected_unit "count, or null"
-    }
-
-    mapping_versions {
-        text mapping_version PK "e.g. cutter-fanuc-v3"
-        text description
-        timestamptz registered_at
-    }
-
     telemetry_events {
         uuid event_id PK "from gateway, dedup key"
         smallint schema_version "envelope format"
@@ -139,36 +126,31 @@ erDiagram
         bigint source_sequence "restarts per adapter run"
         timestamptz observed_at "gateway clock, UTC"
         timestamptz received_at "server clock, UTC"
-        text signal FK
+        text signal "zod enum: state / parts_count / heartbeat"
         jsonb value "raw value as received"
         text unit "explicit unit"
         text quality "good / uncertain / bad"
-        text mapping_version FK
+        text mapping_version "plain text, diagnostics"
         bytea payload_hash "excludes event_id, received_at"
     }
 
 
-    telemetry_quarantine {
-        uuid event_id PK "replays do not duplicate"
-        jsonb raw "event as received"
-        text reason "unknown signal / machine / mapping"
-        timestamptz received_at
-        timestamptz released_at "null until released"
-    }
-
-    ingest_rejections {
+    parked_events {
         bigint id PK
-        uuid event_id "nullable, may be missing"
-        jsonb raw "body as received"
+        text kind "quarantined / rejected"
+        uuid event_id "nullable; unique when present"
+        text machine_id "nullable"
+        text reason "unknown_signal / unknown_machine / invalid"
         jsonb errors "validation errors"
+        jsonb raw "as received"
         timestamptz received_at
     }
 ```
 
 Notes:
-- `sites`, `machines`, `signals`, `mapping_versions` are the **registries** that decide accepted vs quarantined: an event is accepted only if its machine, signal and mapping version are all registered.
-- `telemetry_quarantine` and `ingest_rejections` deliberately have **no foreign keys**: they hold exactly the events we could not tie to the registries.
-- Every table here is insert-only, except `released_at` on quarantine.
+- `sites` and `machines` are the only registries; together with the signal enum they decide accepted vs quarantined.
+- `parked_events` deliberately has **no foreign keys**: it holds exactly the events we could not tie to the registries.
+- Every table here is insert-only.
 
 ### 1.8 Decided
 
@@ -190,7 +172,7 @@ Rejected:
 Next step, for the README: **C. Stored projection with rewind from the point of impact.** Same `buildTimeline`, but its output is stored (`machine_state_intervals`, `counter_segments`, `machine_current`) and recomputed on ingest:
 - rewind point R is the start of the earliest stored segment or interval that ends after the earliest new event T (not T itself, which may fall inside a segment);
 - per-machine `pg_advisory_xact_lock`, taken in sorted `machine_id` order to avoid deadlocks;
-- full rebuild needed whenever thresholds, machine config or `buildTimeline` code change, and on quarantine release;
+- full rebuild needed whenever thresholds, machine config or `buildTimeline` code change,;
 - trust comes from a test: "rewind in chunks" == "rebuild from scratch" for random event permutations.
 
 Worth it when reads become expensive (years of history, hundreds of machines, heavy reports). At our volume (~17k readings per machine per day) it adds code and drift risk with no visible speed gain.
@@ -700,7 +682,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 3. **Steelview band = the product**, fed only by the server over SSE, never by simulator state:
    - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3; tests only, never reached in a demo run);
    - job progress (confirmed vs estimate, 8.3);
-   - ingest results (accepted / duplicate / quarantined / rejected);
+   - ingest results (accepted / duplicate / quarantined / rejected) with the latest parked events as one list (1.5);
    - read-only reconciliation list (4.2), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
    - A cell flashes briefly when the server changes it.
 - The age ("12 s ago") is ticked by the client every second; the server pushes changes and live ↔ stale transitions (3.3) within the brief's 5 s.
@@ -824,6 +806,8 @@ Known limitations:
 
 Possible improvements, not in the demo:
 - Epoch + sequence ordering: a persisted gateway boot number for a clock-free order (1.3).
+- Release from quarantine after the signal or machine is registered (1.5).
+- A registry of mapping versions, validated on ingest (1.6).
 - Dedup hardening: catch regenerated `event_id`s and sequences reused without a new `adapter_instance_id`, minding the natural-key failure mode (1.4).
 - Stored projections with rewind (option C) when reads become expensive (2.1).
 - SQL gaps-and-islands as an alternative implementation of the counting (2.6).

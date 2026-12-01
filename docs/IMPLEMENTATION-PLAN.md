@@ -47,10 +47,10 @@ Vitest in api and packages; compose `test` service with its own Postgres, runnin
 
 ---
 
-## Phase 1 — Registry and demo runs (PRD 1.7, 10.3)
+## Phase 1 — Registry and demo sites (PRD 1.6, 1.7, 10.3)
 
 ### 1.1 Registry `[ ]`
-Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval), `signals` (seeded: `state`, `parts_count`, `heartbeat`), `mapping_versions`. Endpoints to create a site and register its machines and mapping versions; read endpoints.
+Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval). Signals are a zod enum in `packages/shared` (`state | parts_count | heartbeat`, with value type and unit), not a table. Endpoints to create a site and register its machines; read endpoints.
 **Verify:** integration test creates a site with four machines and reads them back.
 **Result:**
 
@@ -64,18 +64,13 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 ## Phase 2 — Ingest (PRD 1)
 
 ### 2.1 Event store schema `[ ]`
-`telemetry_events` (PK `event_id`, both timeline indexes), `telemetry_quarantine`, `ingest_rejections`. zod envelope schema in `packages/shared`.
+`telemetry_events` (PK `event_id`, both timeline indexes), `parked_events` (`kind` quarantined / rejected, `UNIQUE (event_id) WHERE event_id IS NOT NULL`). zod envelope schema in `packages/shared`.
 **Verify:** migration applies; schema matches PRD 1.3–1.7.
 **Result:**
 
 ### 2.2 `POST /v1/ingest` `[ ]`
-Per-event validation (malformed and `observed_at` > now + 1 min → rejected); registry check (unknown signal, machine or mapping version → quarantined); batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
-**Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); one per quarantine reason; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
-**Result:**
-
-### 2.3 Quarantine release `[ ]`
-Release quarantined events after registration (copied into `telemetry_events` idempotently, `released_at` set).
-**Verify:** an unknown signal is quarantined, the signal is registered, release moves it; a second release changes nothing.
+Per-event validation (malformed and `observed_at` > now + 1 min → rejected); unknown signal or unregistered machine → quarantined; `mapping_version` stored as plain text, never validated; batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
+**Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); one per quarantine reason (unknown signal, unknown machine); a replayed quarantined or rejected event creates no second `parked_events` row; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
 **Result:**
 
 ---
@@ -172,7 +167,7 @@ Snapshot on connect, then changes after commits of ingest, sessions, jobs and co
 ## Phase 8 — Frontend (ask the user before starting)
 
 ### 8.1 Steelview band `[ ]`
-Tailwind tokens from the UX draft; machine table, job progress, ingest results, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
+Tailwind tokens from the UX draft; machine table, job progress, ingest results with the latest parked events, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 
