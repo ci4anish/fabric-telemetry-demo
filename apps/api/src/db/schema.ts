@@ -14,6 +14,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -139,5 +140,48 @@ export const parkedEvents = pgTable(
       .where(sql`${t.event_id} IS NOT NULL`),
     index('parked_events_site_idx').on(t.site_id, t.received_at),
     check('parked_events_kind_check', sql`${t.kind} IN ('quarantined', 'rejected')`),
+  ],
+);
+
+/** Jobs and their routing (PRD 4.1). Created by the simulator via POST /v1/jobs. */
+export const jobs = pgTable(
+  'jobs',
+  {
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    job_id: text('job_id').notNull(),
+    description: text('description').notNull(),
+    quantity_ordered_pcs: integer('quantity_ordered_pcs').notNull(),
+    due_at: utc('due_at'),
+    created_at: utc('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.job_id] }),
+    check('jobs_quantity_check', sql`${t.quantity_ordered_pcs} > 0`),
+  ],
+);
+
+export const operations = pgTable(
+  'operations',
+  {
+    operation_id: uuid('operation_id').primaryKey().defaultRandom(),
+    site_id: text('site_id').notNull(),
+    job_id: text('job_id').notNull(),
+    op_no: integer('op_no').notNull(),
+    name: text('name').notNull(),
+    planned_qty_pcs: integer('planned_qty_pcs').notNull(),
+    planned_effort_min: integer('planned_effort_min').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.site_id, t.job_id], foreignColumns: [jobs.site_id, jobs.job_id] }),
+    unique('operations_job_op_no_key').on(t.site_id, t.job_id, t.op_no),
+    // lets sessions and confirmations reference (site_id, operation_id), so a row can never point
+    // at another site's operation
+    unique('operations_site_operation_key').on(t.site_id, t.operation_id),
+    check(
+      'operations_planned_check',
+      sql`${t.planned_qty_pcs} > 0 AND ${t.planned_effort_min} > 0`,
+    ),
   ],
 );

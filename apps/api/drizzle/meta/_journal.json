@@ -29,6 +29,13 @@
       "when": 1796145867737,
       "tag": "0003_insert_only_event_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796146371854,
+      "tag": "0004_jobs",
+      "breakpoints": true
     }
   ]
 }

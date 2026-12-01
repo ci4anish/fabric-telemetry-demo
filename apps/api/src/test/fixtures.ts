@@ -139,3 +139,17 @@ export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelo
   const r20 = envelopes.find((e) => e.signal === 'parts_count' && e.value === 24)!;
   return [...envelopes, r20];
 }
+
+/** J-100: 50 brackets; cutting 60 min, welding 240, painting 120 (PRD 8.1). */
+export const J100 = (site_id: string) => ({
+  site_id,
+  job_id: 'J-100',
+  description: '50 brackets',
+  quantity_ordered_pcs: 50,
+  due_at: '2026-03-06T16:00:00Z',
+  operations: [
+    { op_no: 10, name: 'Cutting', planned_qty_pcs: 50, planned_effort_min: 60 },
+    { op_no: 20, name: 'Welding', planned_qty_pcs: 50, planned_effort_min: 240 },
+    { op_no: 30, name: 'Painting', planned_qty_pcs: 50, planned_effort_min: 120 },
+  ],
+});

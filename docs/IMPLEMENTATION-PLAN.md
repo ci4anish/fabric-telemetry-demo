@@ -97,10 +97,10 @@ Per site, per machine: current state (latest `state` by `observed_at`), freshnes
 
 ## Phase 4 — Jobs, sessions, attribution, progress (PRD 4, 8)
 
-### 4.1 Jobs `[ ]`
+### 4.1 Jobs `[x]`
 `jobs`, `operations` (planned qty, planned effort); `POST /v1/jobs` with operations.
 **Verify:** integration test creates J-100 with ops 10/20/30 and reads it back.
-**Result:**
+**Result:** 2026-12-01: `src/jobs/jobs.test.ts` creates J-100 (50 pcs, cutting 60 / welding 240 / painting 120 min) and reads it back via `GET /v1/jobs/J-100?site=…`; the same id twice on a site → 409 `JOB_EXISTS`, another site may reuse it, duplicate `op_no` → 400, unknown job → 404. `jobs` keyed `(site_id, job_id)`; `operations` has a UUID `operation_id`, `UNIQUE (site_id, job_id, op_no)` and `UNIQUE (site_id, operation_id)` so sessions and confirmations can reference an operation together with its site. Job and routing are inserted in one transaction. A repeated create is a 409, not an idempotent replay (the conservative choice; the PRD gives jobs no idempotency key).
 
 ### 4.2 Sessions `[ ]`
 `operators`, `sessions` with the `EXCLUDE` constraint; open (server time; auto-closes the open session on that machine and returns `closed_previous`), close; `closed_by`, `close_reason`.

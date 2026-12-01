@@ -4,6 +4,7 @@ import { ClockModule } from './clock.module';
 import { DatabaseModule } from './db/database.module';
 import { HealthController } from './health/health.controller';
 import { IngestModule } from './ingest/ingest.module';
+import { JobsModule } from './jobs/jobs.module';
 import { LiveModule } from './live/live.module';
 import { SitesModule } from './sites/sites.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
@@ -17,6 +18,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
     SitesModule,
     IngestModule,
     TelemetryModule,
+    JobsModule,
   ],
   controllers: [HealthController],
 })
