@@ -168,10 +168,10 @@ Snapshot on connect, then one 2 s ticker per site with connected clients: recomp
 
 ---
 
-## Phase 8 — Frontend (ask the user before starting)
+## Phase 8 — Frontend without animation (ask the user before starting)
 
-### 8.1 Steelview band `[ ]`
-Tailwind tokens from the UX draft; machine table with an expandable row per machine showing its timeline (state intervals, counter segments with verdicts and flags, uncertain readings greyed, summary line with duplicates received and added 0; PRD 9.1), job progress, ingest results with the latest parked events, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
+### 8.1 Page layout and Steelview column `[ ]`
+Layout A (PRD 9.1): simulator column left, vertical API strip, product column right, machines on the floor aligned with their table rows, "Hide simulator" gives the product the full width; no animation yet. Tailwind tokens from the UX draft; machine table with an expandable row per machine showing its timeline (state intervals, counter segments with verdicts and flags, uncertain readings greyed, summary line with duplicates received and added 0; PRD 9.1), job progress, ingest results with the latest parked events, read-only reconciliation list (no-session item first) with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 
@@ -181,32 +181,8 @@ No site in the URL: scenario picker + Start (creates a site, navigates to `/site
 **Result:**
 
 ### 8.3 Simulator in the browser `[ ]`
-Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; scenarios play faster than real time but every timestamp is real (PRD 10.1); demo machines registered with `max_parts_per_minute = null`.
-**Verify:** a 10-minute normal shift runs without console errors; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10, and cutter-01's expanded row explains it (40 counted, 40→2 reset +2, the replay's duplicates added 0).
-**Result:**
-
-### 8.4a Animation review harness `[ ]`
-Tooling to see and judge motion, built before the animation itself:
-- **Storyboard route** `/dev/storyboard` (dev builds only): plays each motion beat in isolation with a seeded simulator and a controllable clock (play, pause, step, 0.25× speed). Beats: job arrives, job splits into operations, operator carries a token to a machine, machine runs and emits events, link cut and buffer fills, restore and buffer drains (duplicates grey), event drops through the API strip, server cell flashes, machine goes stale, run starts and stops.
-- **Playwright capture script** (`npm run motion:capture`): for every beat, screenshots every 100 ms into a **contact sheet** (one image with a grid of frames, labelled with time), plus a video (`recordVideo`) of the beat and of a 2-minute normal shift with disturbances. Output in `artifacts/motion/` (git-ignored; uploaded as CI artifacts).
-- **Frame-time probe:** during the 2-minute run, log `requestAnimationFrame` deltas and long tasks; report p95 frame time and long tasks over 50 ms.
-- Key-frame **screenshot baselines** (`toHaveScreenshot`) for the end state of each beat, to catch regressions later.
-**Verify:** `npm run motion:capture` produces a contact sheet and a video per beat and a frame-time report.
-**Result:**
-
-### 8.4 Conveyor animation (Motion) `[ ]`
-The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; event chips leave the machine, stack in the gateway buffer, drop through the API strip; buffer drains in a burst on restore, duplicates grey; server-band cells flash on change. Respects `prefers-reduced-motion`.
-
-Review rubric (the implementer checks every point on the contact sheets and videos from 8.4a, iterates until all pass, then asks the user):
-1. **Causality is readable:** every token visibly travels from where it comes from to where it goes; nothing appears or vanishes without a source or destination.
-2. **Timing:** enters and exits 200–350 ms, travel 400–700 ms, cell flash ~600 ms; one easing family (springs with shared settings) everywhere.
-3. **Calm under load:** at most a handful of tokens move at once; bursts aggregate ("+12") instead of flooding; a busy normal shift is still readable.
-4. **No jank:** no layout shift of the table or panels while tokens move; no overlap or clipping; text stays legible.
-5. **Honest:** motion in the server band starts only when the server pushed a change (never from simulator state).
-6. **Consistent with the UX drafts:** colours, type and spacing from `docs/ux/`.
-7. **Performance:** p95 frame time ≤ 20 ms and no long tasks over 50 ms during the 2-minute run on a laptop.
-8. **Responsive and accessible:** works at 1280 px and 390 px wide; with `prefers-reduced-motion` state changes show as fades or instant swaps, no travel.
-**Verify:** all eight rubric points pass on the 8.4a captures; contact sheets and videos attached to the PR; the user approves after watching the videos and the live page.
+Gateways batch events and send once a second (PRD 10.1). Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; scenarios play faster than real time but every timestamp is real (PRD 10.1); demo machines registered with `max_parts_per_minute = null`.
+**Verify:** a 10-minute normal shift runs without console errors; each gateway sends at most one ingest request per second; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10, and cutter-01's expanded row explains it (40 counted, 40→2 reset +2, the replay's duplicates added 0).
 **Result:**
 
 ---
@@ -221,4 +197,40 @@ Railway project from the GitHub repo + Railway Postgres; env vars; one always-on
 ### 9.2 README and clean-copy check `[ ]`
 README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 11.2; the full backlog stays in the PRD). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
 **Verify:** both commands work from the unzipped copy on a machine without Node.
+**Result:**
+
+---
+
+## Phase 10 — Animation, last (ask the user before starting)
+
+Built only after the demo is deployed and handed in (phase 9), so there is always a finished result; the animation improves it.
+
+### 10.1 Animation review harness `[ ]`
+Tooling to see and judge motion, built before the animation itself:
+- **Storyboard route** `/dev/storyboard` (dev builds only): plays each motion beat in isolation with a seeded simulator and a controllable clock (play, pause, step, 0.25× speed). Beats: job arrives, job splits into operations, operator carries a token to a machine, machine runs and emits events, link cut and buffer fills, restore and buffer drains (duplicates grey), event drops through the API strip, server cell flashes, machine goes stale, run starts and stops.
+- **Playwright capture script** (`npm run motion:capture`): for every beat, screenshots every 100 ms into a **contact sheet** (one image with a grid of frames, labelled with time), plus a video (`recordVideo`) of the beat and of a 2-minute normal shift with disturbances. Output in `artifacts/motion/` (git-ignored; uploaded as CI artifacts).
+- **Frame-time probe:** during the 2-minute run, log `requestAnimationFrame` deltas and long tasks; report p95 frame time and long tasks over 50 ms.
+- Key-frame **screenshot baselines** (`toHaveScreenshot`) for the end state of each beat, to catch regressions later.
+**Verify:** `npm run motion:capture` produces a contact sheet and a video per beat and a frame-time report.
+**Result:**
+
+### 10.2 Conveyor animation (Motion) `[ ]`
+The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; event chips leave the machine, stack in the gateway buffer, drop through the API strip; buffer drains in a burst on restore, duplicates grey; server-band cells flash on change. Respects `prefers-reduced-motion`.
+
+Draft motion rules, to revisit with the owner before starting (PRD 9.2): animate **one packet per gateway batch** (batches go out once a second) with a count ("×12"), duplicates as a grey "×20 dup" packet; heartbeats do not fly (the gateway's link light blinks); a rising counter ticks on the machine; while the link is cut packets pile up in the buffer, and on restore the buffer drains as a short burst; at most ~6 packets in flight, extra ones merge into a flying packet's count; server rows flash at most once per 2 s tick.
+
+Review rubric (the implementer checks every point on the contact sheets and videos from 10.1, iterates until all pass, then asks the user):
+1. **Causality is readable:** every token visibly travels from where it comes from to where it goes; nothing appears or vanishes without a source or destination.
+2. **Timing:** enters and exits 200–350 ms, travel 400–700 ms, cell flash ~600 ms; one easing family (springs with shared settings) everywhere.
+3. **Calm under load:** at most a handful of tokens move at once; bursts aggregate ("+12") instead of flooding; a busy normal shift is still readable.
+4. **No jank:** no layout shift of the table or panels while tokens move; no overlap or clipping; text stays legible.
+5. **Honest:** motion in the server band starts only when the server pushed a change (never from simulator state).
+6. **Consistent with the UX drafts:** colours, type and spacing from `docs/ux/`.
+7. **Performance:** p95 frame time ≤ 20 ms and no long tasks over 50 ms during the 2-minute run on a laptop.
+8. **Responsive and accessible:** works at 1280 px and 390 px wide; with `prefers-reduced-motion` state changes show as fades or instant swaps, no travel.
+**Verify:** all eight rubric points pass on the 10.1 captures; contact sheets and videos attached to the PR; the user approves after watching the videos and the live page.
+**Result:**
+
+### 10.3 Redeploy `[ ]`
+**Verify:** the live link shows the animation; `docker compose up` and the test command still pass from a fresh copy.
 **Result:**

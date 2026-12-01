@@ -713,24 +713,28 @@ operation_confirmations
 
 UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported from the design canvas).
 
-### 9.1 One page, three bands
+### 9.1 One page, three columns (layout A)
 
-1. **Simulation run bar + simulated shop floor** (runs in this browser tab): Orders → Operators scan → Machines → Gateways, animated as a conveyor. Collapsible ("Hide simulator"); collapsed, what remains is the product page.
-2. **API strip:** everything crossing it is a real API call: `POST /v1/jobs`, `POST /v1/sessions`, `POST /v1/ingest`.
-3. **Steelview band = the product**, fed only by the server over SSE, never by simulator state:
+Left to right, as cause → boundary → effect; everything fits the first screen, so a reviewer sees the live list without scrolling:
+
+1. **Simulated shop floor, left** (runs in this browser tab): run controls (speed, Stop), new orders and operation tokens, then the machines, **each on the same line as its row in the product table**, with its gateway and buffer; disturbance buttons below. "Hide simulator" collapses it and gives the product the full width.
+2. **API strip, middle:** a narrow vertical dark strip; everything crossing it is a real API call (`POST /v1/jobs`, `/v1/sessions`, `/v1/ingest`). Events cross it left to right, straight into the row they will change.
+3. **Steelview, right = the product**, fed only by the server over SSE, never by simulator state:
    - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3; tests only, never reached in a demo run);
    - **expandable machine row = the machine timeline** (from `GET /v1/machines/:id/timeline`, 3.2 of the plan): state intervals; counter segments with verdicts (`baseline`, `counted`, `reset`) and flags (`gap`, `implausible`); uncertain readings greyed and marked "not counted" (2.4); a summary line such as "0→8→…→40 = 40, 40→2 reset = +2, total 42; duplicates received for this machine: 47, added 0". This is the most convincing proof of correctness for a reviewer;
    - job progress (confirmed vs estimate, 8.3);
    - ingest results (accepted / duplicate / quarantined / rejected) with the latest parked events as one list (1.5);
-   - read-only reconciliation list (4.2), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
+   - read-only reconciliation list (4.2), **the no-session interval shown first** (the brief's explicit case), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
    - A cell flashes briefly when the server changes it.
 - The age ("12 s ago") is ticked by the client every second; the server pushes changed rows every 2 s from one ticker (3.3), within the brief's 5 s.
+- One vocabulary on both sides: the floor uses the server's state names (`UNAVAILABLE`, with "powered off" as a note), never a second word for the same state.
 - Not drawn yet, to build: machines in `NO DATA`, and a banner when the SSE connection itself drops ("Reconnecting… everything on this page may be stale").
 
 ### 9.2 Animation
 
-- **Motion** (formerly Framer Motion) for the conveyor: a new job card appears, splits into operation tokens, an operator token moves to a machine, the machine ring pulses while RUNNING, event chips queue in the gateway buffer and drop through the API strip; on restore the buffer drains in a burst, duplicates grey.
-- Build order: backend and fixture tests first, the animation last.
+- **Built last, after the demo is deployed and handed in** (plan phase 10). Until then the page works without motion.
+- **Motion** (formerly Framer Motion): a new job card appears, splits into operation tokens, an operator token moves to a machine, the machine ring pulses while RUNNING, packets leave the gateway and cross the API strip left to right; on restore the buffer drains in a burst, duplicates grey.
+- **Draft rules, to revisit when phase 10 starts:** the event rate and the animation rate are decoupled. One packet per gateway batch (batches go out once a second, 10.1) with a count ("×12"); duplicates as a grey "×20 dup" packet; heartbeats do not fly (the gateway's link light blinks); a rising counter ticks on the machine; at most ~6 packets in flight, extra ones merge into a flying packet's count; server rows flash at most once per 2 s tick.
 - The user asked for the animation to be as beautiful as possible: it is a first-class part of the demo, not decoration.
 
 ## 10. Simulator, demo sites, fixture tests — status: agreed
@@ -739,6 +743,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 
 - The whole workflow is simulated in the browser tab: creating jobs, operators opening sessions, machines working, gateways buffering and sending. The gateway is frontend code that sends events to the backend, buffers them while the link is cut and replays them.
 - **It talks to the backend only through public APIs** (`/v1/sites` and registry endpoints, `/v1/jobs`, `/v1/sessions`, `/v1/ingest`). The backend has no "simulation mode"; real gateways and a real quoting module would use the same APIs.
+- **Gateways send in batches once a second** (real time), like real gateways: events collect in the gateway and go out as one `POST /v1/ingest`; while the link is cut the batches stay in the buffer. This bounds the request rate at demo speed and gives the animation one packet per batch.
 - **Jobs are created by the simulator** via `POST /v1/jobs` (job + operations with planned qty and effort), standing in for the quoting module of set A. README: in the real system jobs come from accepted quotes.
 - **One clock: every timestamp is real.** The simulator plays scenarios faster (the brief's 35-minute outage lasts ~35 s, a 25-minute counting stretch ~25 s), but each event's `observed_at` is the real moment it is produced, and sessions get real server time. So staleness (`now − last_seen_at`), the data-gap threshold, heartbeats (every 10 s), session joins and SSE ages all compare real times. There is no "shift time" in the UI.
   - Rejected: stamping events with a compressed "shift time". The server's `now` and `opened_at` are real, so staleness, session joins and plausibility would compare two incomparable clocks.

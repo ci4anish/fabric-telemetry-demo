@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Machines, simulation running</title>
+<title>Option A, simulator on the left</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -15,216 +15,109 @@ body{margin:0}
 a{color:#1D5FD1}a:hover{color:#0F3F99}
 </style>
 </helmet>
-<div style="box-sizing: border-box; width: 100%; min-height: 1880px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="box-sizing: border-box; width: 100%; min-height: 960px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 14px">
 
-  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
-    <div style="display: flex; flex-direction: column; gap: 4px">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+    <div style="display: flex; align-items: baseline; gap: 12px">
       <span style="font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #4A5361">Steelview</span>
-      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em">Machines</h1>
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700">Machines</h1>
+      <span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; color: #4A5361">site run-7f3a</span>
     </div>
-    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
-      <span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDE1E6; font-size: 14px">
-        <span style="width: 10px; height: 10px; border-radius: 50%; background: #1D5FD1"></span>
-        Live updates connected
-      </span>
-      <button type="button" aria-expanded="true" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
-        Hide simulator
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>
-      </button>
-    </div>
+    <span style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDE1E6; font-size: 13px">
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #1D5FD1"></span>
+      Live updates connected
+    </span>
   </header>
 
-  <section style="display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E8DCC8">
-    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px">
-      <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; min-width: 0">
-        <span style="font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8A4300">Simulation</span>
-        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
-          <span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600">site run-7f3a</span>
-          <span style="display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: #E6EEFB; color: #0F3F99; font-size: 12px; font-weight: 600">
-            <span style="width: 8px; height: 8px; border-radius: 50%; background: #1D5FD1"></span>
-            Running in this tab
-          </span>
-        </div>
-        <span style="font-size: 13px; color: #4A5361">Normal shift · a factory of its own, started from zero 3 min 20 s ago · other visitors get their own</span>
-      </div>
-      <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #E8DCC8; border-radius: 8px; overflow: hidden">
-        <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 12px; border: 0; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Real pace</button>
-        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid #E8DCC8; background: #14181F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Fast ×60</button>
-      </div>
-      <button type="button" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #14181F; background: #14181F; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"></rect></svg>
-        Stop
-      </button>
-    </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: stretch; gap: 0">
 
-    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 12px; border-top: 1px solid #EFE6D6">
-      <span style="font-size: 13px; font-weight: 600">Disturb</span>
-      <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #4A5361">
-        machine
-        <select style="min-height: 44px; padding: 0 10px; border-radius: 8px; border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; font-family: 'IBM Plex Mono', monospace">
-          <option>cutter-02</option>
-          <option>cutter-01</option>
-          <option>welder-01</option>
-          <option>paint-01</option>
-        </select>
-      </label>
-      <sc-for list="{{ disturbances }}" as="d" hint-placeholder-count="8">
-        <button type="button" title="{{ d.desc }}" style="{{ d.style }}">{{ d.title }}</button>
+    <aside style="flex: 1 1 400px; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 12px 0 0 12px; background: #FBF7F1; border: 1px solid #E8DCC8; border-right: 0">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px">
+        <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8A4300">Simulated shop floor</span>
+        <div style="display: flex; gap: 6px">
+          <button type="button" aria-pressed="true" style="min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #14181F; background: #14181F; color: #FFFFFF; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">Fast ×60</button>
+          <button type="button" style="min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #C2410C; background: #FFFFFF; color: #9A3412; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">Stop</button>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+        <span style="padding: 6px 8px; border-radius: 8px; background: #F0EAFB; border: 1px solid #CDB8F0; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; color: #3F1F7A">J-104 NEW</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B89A6A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12h14"></path><path d="M13 6l6 6-6 6"></path></svg>
+        <span style="padding: 6px 8px; border-radius: 8px; background: #E3EFF2; border: 1px solid #9CC4CF; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; color: #1F4E5C">J-104 · 10</span>
+        <span style="font-size: 11px; color: #4A5361">Ivan carries it to cutter-01</span>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 0">
+        <sc-for list="{{ floor }}" as="m" hint-placeholder-count="4">
+          <div style="height: 52px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #EFE6D6">
+            <span style="{{ m.ringStyle }}"><span style="{{ m.coreStyle }}"></span></span>
+            <div style="display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto">
+              <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600">{{ m.id }} · {{ m.state }}</span>
+              <span style="font-size: 11px; color: #4A5361">{{ m.note }}</span>
+            </div>
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+              <span style="{{ m.linkStyle }}">{{ m.gateway }}</span>
+              <span style="display: inline-flex; gap: 2px">
+                <sc-for list="{{ m.chips }}" as="c" hint-placeholder-count="0">
+                  <span style="width: 6px; height: 10px; border-radius: 2px; background: #F0A25A"></span>
+                </sc-for>
+              </span>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid #EFE6D6">
+        <span style="font-size: 12px; font-weight: 600">Disturb</span>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px">
+          <sc-for list="{{ disturb }}" as="d" hint-placeholder-count="8">
+            <button type="button" style="min-height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F; font: inherit; font-size: 12px; cursor: pointer">{{ d }}</button>
+          </sc-for>
+        </div>
+      </div>
+    </aside>
+    <div style="flex: 0 0 64px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; padding-top: 70px; background: #14181F; color: #FFFFFF">
+      <span style="writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: .08em; color: #C9CED6; margin-bottom: 12px">API · /v1/ingest · /sessions · /jobs</span>
+      <sc-for list="{{ packets }}" as="p" hint-placeholder-count="4">
+        <div style="height: 52px; display: flex; align-items: center; justify-content: center">
+          <span style="{{ p.style }}">{{ p.label }}</span>
+        </div>
       </sc-for>
     </div>
-  </section>
 
-  <div style="display: flex; flex-direction: column">
-    <section style="display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 20px; border-radius: 14px 14px 0 0; background: #FBF7F1; border: 1px solid #E8DCC8; border-bottom: 0">
-      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
-        <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #8A4300">Simulated shop floor · runs in this tab</span>
-        <span style="font-size: 13px; color: #4A5361">Orders, operators, machines and gateways are played here</span>
-      </div>
-
-      <div style="display: flex; flex-wrap: wrap; align-items: stretch">
-        <div style="flex: 1 1 210px; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E8DCC8">
-          <span style="font-size: 14px; font-weight: 600">1 · Orders</span>
-          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 8px; background: #F0EAFB; border: 1px solid #CDB8F0">
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
-              <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; color: #3F1F7A">J-104</span>
-              <span style="font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: #5A2DA8; color: #FFFFFF">NEW</span>
-            </div>
-            <span style="font-size: 12px; color: #3F1F7A">30 brackets · cut → weld → paint</span>
-          </div>
-          <sc-for list="{{ queue }}" as="j" hint-placeholder-count="2">
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid #E5E8EC; font-size: 12px">
-              <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">{{ j.id }}</span>
-              <span style="color: #4A5361">{{ j.text }}</span>
-            </div>
-          </sc-for>
-        </div>
-
-        <div style="flex: 0 0 36px; display: flex; align-items: center; justify-content: center">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B89A6A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="M13 6l6 6-6 6"></path></svg>
-        </div>
-
-        <div style="flex: 1 1 210px; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E8DCC8">
-          <span style="font-size: 14px; font-weight: 600">2 · Operators scan</span>
-          <sc-for list="{{ dispatch }}" as="d" hint-placeholder-count="3">
-            <div style="display: flex; flex-direction: column; gap: 6px">
-              <span style="font-size: 12px; color: #4A5361">{{ d.center }}</span>
-              <div style="display: flex; flex-wrap: wrap; gap: 6px">
-                <sc-for list="{{ d.ops }}" as="o" hint-placeholder-count="2">
-                  <span style="{{ o.style }}">{{ o.label }}</span>
-                </sc-for>
-              </div>
-            </div>
-          </sc-for>
-          <div style="display: flex; align-items: center; gap: 8px">
-            <span style="width: 28px; height: 28px; border-radius: 50%; background: #E3EFF2; color: #1F4E5C; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">IV</span>
-            <span style="font-size: 12px">Ivan scans J-104 · op 10 on cutter-01</span>
-          </div>
-        </div>
-
-        <div style="flex: 0 0 36px; display: flex; align-items: center; justify-content: center">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B89A6A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="M13 6l6 6-6 6"></path></svg>
-        </div>
-
-        <div style="flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E8DCC8">
-          <span style="font-size: 14px; font-weight: 600">3 · Machines</span>
-          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
-            <sc-for list="{{ machines }}" as="m" hint-placeholder-count="4">
-              <div style="display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; border: 1px solid #E5E8EC">
-                <div style="display: flex; align-items: center; gap: 10px">
-                  <span style="{{ m.ringStyle }}"><span style="{{ m.coreStyle }}"></span></span>
-                  <div style="display: flex; flex-direction: column; gap: 1px; min-width: 0">
-                    <span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600">{{ m.id }}</span>
-                    <span style="font-size: 11px; color: #4A5361">{{ m.state }} · {{ m.counter }}</span>
-                  </div>
-                </div>
-                <span style="{{ m.sessionStyle }}">{{ m.session }}</span>
-              </div>
-            </sc-for>
-          </div>
-        </div>
-
-        <div style="flex: 0 0 36px; display: flex; align-items: center; justify-content: center">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#B89A6A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h14"></path><path d="M13 6l6 6-6 6"></path></svg>
-        </div>
-
-        <div style="flex: 1 1 230px; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; background: #FFFFFF; border: 1px solid #E8DCC8">
-          <span style="font-size: 14px; font-weight: 600">4 · Gateways</span>
-          <sc-for list="{{ gateways }}" as="g" hint-placeholder-count="3">
-            <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 8px; border: 1px solid #E5E8EC">
-              <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px">
-                <span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600">{{ g.id }}</span>
-                <span style="{{ g.linkStyle }}">{{ g.link }}</span>
-              </div>
-              <span style="font-size: 11px; color: #4A5361">{{ g.machines }}</span>
-              <div style="display: flex; align-items: center; gap: 3px; flex-wrap: wrap; min-height: 14px">
-                <sc-for list="{{ g.chips }}" as="c" hint-placeholder-count="0">
-                  <span style="width: 8px; height: 12px; border-radius: 2px; background: #F0A25A"></span>
-                </sc-for>
-                <span style="font-size: 11px; margin-left: 4px">{{ g.buffer }}</span>
-              </div>
-            </div>
-          </sc-for>
-        </div>
-      </div>
-    </section>
-
-    <section style="display: flex; flex-wrap: wrap; justify-content: space-around; gap: 12px; padding: 14px 20px; background: #14181F; color: #FFFFFF">
-      <sc-for list="{{ gates }}" as="t" hint-placeholder-count="3">
-        <div style="display: flex; align-items: center; gap: 12px">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F0A25A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14"></path><path d="M6 13l6 6 6-6"></path></svg>
-          <div style="display: flex; flex-direction: column; gap: 2px">
-            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600">{{ t.route }}</span>
-            <span style="font-size: 12px; color: #C9CED6">{{ t.text }}</span>
-          </div>
-          <span style="{{ t.packetStyle }}">{{ t.packet }}</span>
-        </div>
-      </sc-for>
-    </section>
-
-    <section style="display: flex; flex-direction: column; gap: 14px; padding: 20px 18px 18px; border-radius: 0 0 14px 14px; background: #FFFFFF; border: 1px solid #DDE1E6; border-top: 0">
-      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
-        <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #0F3F99">Steelview · what the server knows, pushed over SSE</span>
-        <span style="font-size: 13px; color: #4A5361">site run-7f3a · a cell flashes when the server changes it</span>
-      </div>
-
+    <main style="flex: 999 1 760px; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 0 12px 12px 0; background: #FFFFFF; border: 1px solid #DDE1E6; border-left: 0">
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #0F3F99">Steelview · what the server knows</span>
       <div style="overflow-x: auto; border: 1px solid #DDE1E6; border-radius: 10px">
-        <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px">
+        <table style="width: 100%; min-width: 700px; border-collapse: collapse; font-size: 13px">
           <thead>
-            <tr style="text-align: left; color: #4A5361; font-size: 13px; background: #F7F8FA">
-              <th style="padding: 10px 16px; font-weight: 600">Machine</th>
-              <th style="padding: 10px 12px; font-weight: 600">State</th>
-              <th style="padding: 10px 12px; font-weight: 600">Current job · operation</th>
-              <th style="padding: 10px 12px; font-weight: 600">Last observation</th>
-              <th style="padding: 10px 16px 10px 12px; font-weight: 600">Parts this session</th>
+            <tr style="text-align: left; color: #4A5361; font-size: 12px; background: #F7F8FA">
+              <th style="padding: 8px 12px; font-weight: 600">Machine</th>
+              <th style="padding: 8px 10px; font-weight: 600">State</th>
+              <th style="padding: 8px 10px; font-weight: 600">Job · operation</th>
+              <th style="padding: 8px 10px; font-weight: 600">Last seen</th>
+              <th style="padding: 8px 12px 8px 10px; font-weight: 600">Parts</th>
             </tr>
           </thead>
           <tbody>
             <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
               <tr style="{{ r.rowStyle }}">
-                <td style="padding: 12px 16px; border-top: 1px solid #EEF0F3">
+                <td style="padding: 10px 12px; border-top: 1px solid #EEF0F3; height: 52px">
                   <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">{{ r.id }}</span>
-                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.type }}</span>
+                  <span style="display: block; font-size: 11px; color: #4A5361">{{ r.type }}</span>
                 </td>
-                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
-                  <span style="{{ r.pillStyle }}">{{ r.state }}</span>
-                  <span style="display: block; margin-top: 4px; font-size: 12px; color: #4A5361">{{ r.stateNote }}</span>
-                </td>
-                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                <td style="padding: 10px; border-top: 1px solid #EEF0F3"><span style="{{ r.pillStyle }}">{{ r.state }}</span></td>
+                <td style="padding: 10px; border-top: 1px solid #EEF0F3">
                   <span style="font-weight: 600">{{ r.work }}</span>
-                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.workNote }}</span>
-                  <sc-if value="{{ r.longSession }}" hint-placeholder-val="{{ false }}">
-                    <span style="display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 4px; background: #FFF1E3; color: #8A4300; font-size: 12px; font-weight: 600">Session open 22 h</span>
-                  </sc-if>
+                  <span style="display: block; font-size: 11px; color: #4A5361">{{ r.workNote }}</span>
                 </td>
-                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                <td style="padding: 10px; border-top: 1px solid #EEF0F3">
                   <span style="{{ r.freshStyle }}">{{ r.fresh }}</span>
-                  <span style="display: block; margin-top: 4px; font-size: 12px; color: #3A414C">{{ r.seen }}</span>
+                  <span style="display: block; margin-top: 2px; font-size: 11px; color: #3A414C">{{ r.seen }}</span>
                 </td>
-                <td style="padding: 12px 16px 12px 12px; border-top: 1px solid #EEF0F3">
-                  <span style="font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600">{{ r.parts }}</span>
-                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.partsNote }}</span>
+                <td style="padding: 10px 12px 10px 10px; border-top: 1px solid #EEF0F3">
+                  <span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600">{{ r.parts }}</span>
                   <sc-if value="{{ r.incomplete }}" hint-placeholder-val="{{ false }}">
-                    <span style="display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 4px; background: #FFF1E3; color: #8A4300; font-size: 12px; font-weight: 600">May be incomplete</span>
+                    <span style="display: block; font-size: 11px; font-weight: 600; color: #8A4300">may be incomplete</span>
                   </sc-if>
                 </td>
               </tr>
@@ -233,129 +126,57 @@ a{color:#1D5FD1}a:hover{color:#0F3F99}
         </table>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 10px; border: 1px solid #A9C2EE; background: #F7FAFF">
-        <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
-          <span style="font-size: 14px; font-weight: 600">cutter-01 · timeline of the current session <span style="font-weight: 400; color: #4A5361">(expanded machine row)</span></span>
-          <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Collapse</button>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 6px">
-          <span style="font-size: 12px; color: #4A5361">State</span>
-          <div style="display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600">
-            <span style="flex: 5 1 0; display: flex; align-items: center; padding: 0 8px; background: #E3EFF2; color: #1F4E5C">IDLE 09:00–09:05</span>
-            <span style="flex: 15 1 0; display: flex; align-items: center; padding: 0 8px; background: #1D5FD1; color: #FFFFFF">RUNNING 09:05 → now</span>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 2px solid #F0A25A; background: #FFFBF6">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <span style="font-size: 13px; font-weight: 600">Reconciliation · 24 h</span>
+            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; color: #8A4300">2</span>
           </div>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 6px">
-          <span style="font-size: 12px; color: #4A5361">Counter segments</span>
-          <div style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px">
-            <span style="padding: 4px 8px; border-radius: 6px; background: #F1F3F5; color: #3A414C">09:05 · 0 · baseline</span>
-            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:05→09:10 · 0→8 · +8</span>
-            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:10→09:15 · 8→16 · +8</span>
-            <span style="padding: 4px 8px; border-radius: 6px; background: #FFFFFF; color: #8A929E; border: 1px dashed #C9CED6; text-decoration: line-through">09:17 · 99 · bad, not counted</span>
-            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:15→09:20 · 16→24 · +8</span>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 8px; background: #FFFFFF; border: 1px solid #F0D3B0">
+            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600">cutter-02 · 08:20–08:32</span>
+            <span style="align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: #FFF1E3; color: #8A4300; font-size: 11px; font-weight: 700">NO SESSION</span>
+            <span style="font-size: 12px; line-height: 1.4">12 parts counted while no session was open. Not credited to any job.</span>
+            <button type="button" style="align-self: flex-start; min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">Confirm operation…</button>
           </div>
+          <span style="font-size: 11px; color: #4A5361">+1 session boundary on cutter-01 (3 parts)</span>
         </div>
-        <span style="font-size: 13px; color: #14181F"><b>24 counted</b> = 8 + 8 + 8 · no gaps, no resets · duplicates received for this machine: 1 (09:20 sent twice), added 0</span>
-      </div>
 
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px">
-        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid #DDE1E6">
-          <span style="font-size: 14px; font-weight: 600">Jobs · progress</span>
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid #DDE1E6">
+          <span style="font-size: 13px; font-weight: 600">Jobs · progress</span>
           <sc-for list="{{ jobs }}" as="j" hint-placeholder-count="3">
-            <div style="display: flex; flex-direction: column; gap: 4px">
-              <div style="display: flex; justify-content: space-between; font-size: 12px">
+            <div style="display: flex; flex-direction: column; gap: 3px">
+              <div style="display: flex; justify-content: space-between; font-size: 11px">
                 <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">{{ j.id }}</span>
                 <span style="color: #4A5361">{{ j.text }}</span>
               </div>
-              <div style="position: relative; height: 8px; border-radius: 4px; background: #EEF0F3; overflow: hidden">
+              <div style="position: relative; height: 6px; border-radius: 3px; background: #EEF0F3; overflow: hidden">
                 <div style="{{ j.estStyle }}"></div>
                 <div style="{{ j.confStyle }}"></div>
               </div>
             </div>
           </sc-for>
-          <span style="font-size: 11px; color: #4A5361">Dark = confirmed · light = estimate from machines (max 99%)</span>
         </div>
 
-        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid #DDE1E6">
-          <span style="font-size: 14px; font-weight: 600">Ingest results</span>
-          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid #DDE1E6">
+          <span style="font-size: 13px; font-weight: 600">Ingest</span>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
             <sc-for list="{{ results }}" as="r" hint-placeholder-count="4">
               <div style="{{ r.style }}">
-                <span style="font-size: 11px; font-weight: 600">{{ r.label }}</span>
-                <span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600">{{ r.count }}</span>
+                <span style="font-size: 10px; font-weight: 600">{{ r.label }}</span>
+                <span style="font-family: 'IBM Plex Mono', monospace; font-size: 15px; font-weight: 600">{{ r.count }}</span>
               </div>
             </sc-for>
           </div>
-          <span style="font-size: 12px; color: #3A414C">Last: cutter-01 parts_count 24 (09:20) · duplicate</span>
-        </div>
-
-        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid #DDE1E6">
-          <div style="display: flex; justify-content: space-between; align-items: baseline">
-            <span style="font-size: 14px; font-weight: 600">Reconciliation · last 24 h</span>
-            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #8A4300">1</span>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 8px; border: 1px solid #E5E8EC">
-            <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600">cutter-01 · 08:59:45–09:00:15 · session boundary</span>
-            <span style="font-size: 12px; line-height: 1.45">3 parts counted between two readings that straddle the start of J-100; counted for J-100. Confirmed so far for J-100 · op 10: 0 of 50.</span>
-            <div style="display: flex; gap: 8px">
-              <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Confirm operation…</button>
-            </div>
-          </div>
         </div>
       </div>
-    </section>
+    </main>
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1880}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
 class Component extends DCLogic {
   renderVals() {
-    const btn = 'min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; ';
-    const disturbances = [
-      { title: 'Cut network', desc: 'Gateway link down; events pile up in its buffer.', style: btn + 'border: 1px solid #F0A25A; background: #FFF1E3; color: #8A4300; font-weight: 600' },
-      { title: 'Restore + replay', desc: 'Reconnect and resend the whole buffer.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Restart machine', desc: 'Counter drops to 0 and keeps counting.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Restart gateway', desc: 'New adapter_instance_id, sequence from 1.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Duplicates', desc: 'Resend the last 20 events five times.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Shuffle order', desc: 'Deliver the next batch in random order.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Unknown signal', desc: 'Send spindle_temp; goes to quarantine.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' },
-      { title: 'Malformed event', desc: 'Send an event without observed_at; rejected.', style: btn + 'border: 1px solid #D9CBB3; background: #FFFFFF; color: #14181F' }
-    ];
-    const op = 'display: inline-flex; padding: 4px 8px; border-radius: 6px; font-family: IBM Plex Mono, monospace; font-size: 11px; font-weight: 600; ';
-    const opQueued = op + 'background: #F1F3F5; color: #3A414C; border: 1px solid #DDE1E6';
-    const opActive = op + 'background: #E3EFF2; color: #1F4E5C; border: 1px solid #9CC4CF';
-    const queue = [
-      { id: 'J-103', text: 'waiting for cutting' },
-      { id: 'J-102', text: 'op 10 in progress' }
-    ];
-    const dispatch = [
-      { center: 'Cutting', ops: [ { label: 'J-104 · 10', style: opActive }, { label: 'J-103 · 10', style: opQueued } ] },
-      { center: 'Welding', ops: [ { label: 'J-100 · 20', style: opActive }, { label: 'J-101 · 20', style: opQueued } ] },
-      { center: 'Painting', ops: [ { label: 'J-099 · 30', style: opQueued } ] }
-    ];
-    const ring = (c) => 'width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 3px solid ' + c;
-    const core = (c) => 'width: 12px; height: 12px; border-radius: 50%; background: ' + c;
-    const tok = 'display: inline-flex; align-self: flex-start; padding: 3px 8px; border-radius: 6px; font-family: IBM Plex Mono, monospace; font-size: 11px; font-weight: 600; ';
-    const machines = [
-      { id: 'cutter-01', state: 'RUNNING', counter: 'counter 24', ringStyle: ring('#1D5FD1'), coreStyle: core('#1D5FD1'), session: 'J-100 · op 10 · Ivan', sessionStyle: tok + 'background: #E3EFF2; color: #1F4E5C' },
-      { id: 'cutter-02', state: 'RUNNING', counter: 'counter 61', ringStyle: ring('#C2410C'), coreStyle: core('#1D5FD1'), session: 'J-101 · op 10 · Petro', sessionStyle: tok + 'background: #E3EFF2; color: #1F4E5C' },
-      { id: 'welder-01', state: 'IDLE', counter: 'no counter', ringStyle: ring('#9CC4CF'), coreStyle: core('#9CC4CF'), session: 'J-100 · op 20 · Olena', sessionStyle: tok + 'background: #E3EFF2; color: #1F4E5C' },
-      { id: 'paint-01', state: 'OFF', counter: 'powered off', ringStyle: ring('#B8BFC9'), coreStyle: core('#DDE1E6'), session: 'no session', sessionStyle: tok + 'background: #F1F3F5; color: #5B6472' }
-    ];
-    const pl = 'font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; ';
-    const chips = (n) => Array.from({ length: n }, (_, i) => ({ k: i }));
-    const gateways = [
-      { id: 'gw-01', link: 'connected', linkStyle: pl + 'background: #E6EEFB; color: #0F3F99', machines: 'cutter-01, welder-01', chips: [], buffer: 'buffer empty' },
-      { id: 'gw-02', link: 'link cut', linkStyle: pl + 'background: #FFF1E3; color: #8A4300', machines: 'cutter-02', chips: chips(10), buffer: '14 waiting' },
-      { id: 'gw-03', link: 'connected', linkStyle: pl + 'background: #E6EEFB; color: #0F3F99', machines: 'paint-01', chips: [], buffer: 'buffer empty' }
-    ];
-    const packet = 'display: inline-flex; padding: 4px 8px; border-radius: 6px; font-family: IBM Plex Mono, monospace; font-size: 11px; font-weight: 600; ';
-    const gates = [
-      { route: 'POST /v1/jobs', text: 'new orders', packet: 'J-104', packetStyle: packet + 'background: #F0EAFB; color: #3F1F7A' },
-      { route: 'POST /v1/sessions', text: 'scans at machines', packet: 'J-104 · 10', packetStyle: packet + 'background: #E3EFF2; color: #1F4E5C' },
-      { route: 'POST /v1/ingest', text: 'machine events', packet: 'parts_count 24', packetStyle: packet + 'background: #E6EEFB; color: #0F3F99' }
-    ];
-    const pill = 'display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-family: IBM Plex Mono, monospace; font-size: 12px; font-weight: 600; letter-spacing: .04em; ';
+    const pill = 'display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-family: IBM Plex Mono, monospace; font-size: 11px; font-weight: 600; ';
     const pills = {
       RUNNING: pill + 'background: #E6EEFB; color: #0F3F99',
       IDLE: pill + 'background: #E3EFF2; color: #1F4E5C',
@@ -366,32 +187,45 @@ class Component extends DCLogic {
       LIVE: pill + 'background: #FFFFFF; color: #0F3F99; border: 1px solid #1D5FD1',
       STALE: pill + 'background: #FFF1E3; color: #8A4300; border: 1px solid #F0A25A'
     };
-    const row = (r) => ({
-      ...r,
-      pillStyle: r.fresh === 'STALE' ? lastKnown : pills[r.state],
-      freshStyle: fresh[r.fresh],
-      rowStyle: r.flash ? 'background: #EEF4FD' : 'background: #FFFFFF'
-    });
+    const row = (r) => ({ ...r, pillStyle: r.fresh === 'STALE' ? lastKnown : pills[r.state], freshStyle: fresh[r.fresh], rowStyle: r.flash ? 'background: #EEF4FD' : 'background: #FFFFFF' });
     const rows = [
-      row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'since 09:05', work: 'J-100 · op 10 Cutting', workNote: 'Ivan · since 09:00', longSession: false, fresh: 'LIVE', seen: '1 s ago', parts: '24', partsNote: 'counted by machines · 0 confirmed', incomplete: false, flash: true }),
-      row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'last known, since 08:41', work: 'J-101 · op 10 Cutting', workNote: 'Petro · since 08:40', longSession: false, fresh: 'STALE', seen: '09:08 · 12 min ago', parts: '40', partsNote: 'counted by machines · 0 confirmed', incomplete: true, flash: false }),
-      row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', stateNote: 'since 08:50', work: 'J-100 · op 20 Welding', workNote: 'Olena · since 08:30', longSession: false, fresh: 'LIVE', seen: '4 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false }),
-      row({ id: 'paint-01', type: 'Paint booth', state: 'UNAVAILABLE', stateNote: 'controller not answering since 09:12', work: 'No session', workNote: '', longSession: false, fresh: 'LIVE', seen: 'gateway 3 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false })
+      row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', work: 'J-100 · op 10', workNote: 'Ivan · since 09:00', fresh: 'LIVE', seen: '1 s ago', parts: '24', incomplete: false, flash: true }),
+      row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', work: 'J-101 · op 10', workNote: 'Petro · since 08:40', fresh: 'STALE', seen: '09:08 · 12 min', parts: '40', incomplete: true, flash: false }),
+      row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', work: 'J-100 · op 20', workNote: 'Olena · since 08:30', fresh: 'LIVE', seen: '4 s ago', parts: '—', incomplete: false, flash: false }),
+      row({ id: 'paint-01', type: 'Paint booth', state: 'UNAVAILABLE', work: 'No session', workNote: 'controller not answering', fresh: 'LIVE', seen: 'gateway 3 s ago', parts: '—', incomplete: false, flash: false })
     ];
-    const bar = (w, c) => 'position: absolute; left: 0; top: 0; height: 8px; width: ' + w + '; background: ' + c;
+    const pk = 'display: inline-flex; padding: 3px 6px; border-radius: 6px; font-family: IBM Plex Mono, monospace; font-size: 10px; font-weight: 700; ';
+    const packets = [
+      { label: '24 →', style: pk + 'background: #E6EEFB; color: #0F3F99' },
+      { label: '✕', style: pk + 'background: #FFF1E3; color: #8A4300' },
+      { label: 'hb →', style: pk + 'background: #2A313B; color: #C9CED6' },
+      { label: 'UN →', style: pk + 'background: #F0EAFB; color: #5A2DA8' }
+    ];
+    const ring = (c) => 'width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 3px solid ' + c;
+    const core = (c) => 'width: 10px; height: 10px; border-radius: 50%; background: ' + c;
+    const gl = 'font-family: IBM Plex Mono, monospace; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 999px; ';
+    const chips = (n) => Array.from({ length: n }, (_, i) => ({ k: i }));
+    const floor = [
+      { id: 'cutter-01', state: 'RUNNING', note: 'counter 24 · J-100 · 10 · Ivan', ringStyle: ring('#1D5FD1'), coreStyle: core('#1D5FD1'), gateway: 'gw-01 ●', linkStyle: gl + 'background: #E6EEFB; color: #0F3F99', chips: [] },
+      { id: 'cutter-02', state: 'RUNNING', note: 'counter 61 · J-101 · 10 · Petro', ringStyle: ring('#C2410C'), coreStyle: core('#1D5FD1'), gateway: 'gw-02 link cut', linkStyle: gl + 'background: #FFF1E3; color: #8A4300', chips: chips(10) },
+      { id: 'welder-01', state: 'IDLE', note: 'no counter · J-100 · 20 · Olena', ringStyle: ring('#9CC4CF'), coreStyle: core('#9CC4CF'), gateway: 'gw-01 ●', linkStyle: gl + 'background: #E6EEFB; color: #0F3F99', chips: [] },
+      { id: 'paint-01', state: 'UNAVAILABLE', note: 'powered off · no session', ringStyle: ring('#B8A3E0'), coreStyle: core('#DDE1E6'), gateway: 'gw-03 ●', linkStyle: gl + 'background: #E6EEFB; color: #0F3F99', chips: [] }
+    ];
+    const bar = (w, c) => 'position: absolute; left: 0; top: 0; height: 6px; width: ' + w + '; background: ' + c;
     const jobs = [
-      { id: 'J-100', text: '11% confirmed · 12% est.', confStyle: bar('11%', '#1D5FD1'), estStyle: bar('12%', '#A9C2EE') },
-      { id: 'J-101', text: '0% confirmed · 9% est.', confStyle: bar('0%', '#1D5FD1'), estStyle: bar('9%', '#A9C2EE') },
-      { id: 'J-104', text: 'new · 0%', confStyle: bar('0%', '#1D5FD1'), estStyle: bar('0%', '#A9C2EE') }
+      { id: 'J-100', text: '11% · est. 12%', confStyle: bar('11%', '#1D5FD1'), estStyle: bar('12%', '#A9C2EE') },
+      { id: 'J-101', text: '0% · est. 9%', confStyle: bar('0%', '#1D5FD1'), estStyle: bar('9%', '#A9C2EE') },
+      { id: 'J-104', text: 'new', confStyle: bar('0%', '#1D5FD1'), estStyle: bar('0%', '#A9C2EE') }
     ];
-    const box = 'display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; ';
+    const box = 'display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: 6px; ';
     const results = [
       { label: 'Accepted', count: '1,284', style: box + 'background: #E6EEFB; color: #0F3F99' },
       { label: 'Duplicate', count: '212', style: box + 'background: #ECEEF1; color: #3A414C' },
       { label: 'Quarantined', count: '3', style: box + 'background: #FFF1E3; color: #8A4300' },
       { label: 'Rejected', count: '1', style: box + 'background: #FDECEA; color: #9B1C1C' }
     ];
-    return { disturbances, queue, dispatch, machines, gateways, gates, rows, jobs, results };
+    const disturb = ['Cut network', 'Restore + replay', 'Restart machine', 'Restart gateway', 'Duplicates', 'Shuffle', 'Unknown signal', 'Malformed'];
+    return { rows, packets, floor, jobs, results, disturb };
   }
 }
 </script>

@@ -13,7 +13,7 @@ A take-home for a full-stack role (Lumina, "Steelview": an operating system for 
 
 - Follow the plan step by step. A step is done when its **Verify** passes. Then set its status (`[ ]` → `[x]`, `[~]` while in progress) and fill its **Result** line: what you verified, and any deviation from the PRD with the reason.
 - Small commits, one step at a time, so each change reads as a diff. Work on a branch per phase and open a PR to `main`; merge it yourself once the phase's tests are green, unless the phase says to ask.
-- **Stop and ask the owner** before phase 8 (UI) and before phase 9 (deploy), and before adding any library, service or infra not listed in PRD 11.0b.
+- **Stop and ask the owner** before phase 8 (UI), before phase 9 (deploy) and before phase 10 (animation), and before adding any library, service or infra not listed in PRD 11.0b.
 - If the PRD is ambiguous, pick the more conservative reading, note it in the step's **Result** and in the PR description. If it blocks the work, stop and ask.
 - Code, comments, commits and docs in English. The owner may write in Ukrainian.
 
@@ -31,5 +31,5 @@ A take-home for a full-stack role (Lumina, "Steelview": an operating system for 
 
 - Target commands: `docker compose up` and `docker compose run --rm test`.
 - Where Docker is not available (e.g. a cloud agent sandbox), run Postgres 16 locally and use `DATABASE_URL=… npm test`; both paths must stay green.
-- Motion review (plan step 8.4a) needs Playwright with Chromium (`npx playwright install --with-deps chromium`). Look at the contact sheets yourself: they are images, open them and judge against the rubric in step 8.4.
+- Motion review (plan step 10.1) needs Playwright with Chromium (`npx playwright install --with-deps chromium`). Look at the contact sheets yourself: they are images, open them and judge against the rubric in step 10.2.
 - The brief and job-description PDFs are not in the repo; the PRD carries everything needed from them.
