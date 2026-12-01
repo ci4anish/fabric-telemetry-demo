@@ -18,6 +18,7 @@ const completion = (done: number, planned: number) =>
  * confirmed = Σ effort × min(1, confirmed / planned) / Σ effort;
  * estimate uses max(confirmed, counted) per operation and is capped at 99 % — it never shows less
  * than the confirmed figure, and reaches 100 % only when the job is fully confirmed.
+ * Percentages are rounded down, so 1999 of 2000 confirmed shows 99.9, never 100.0 (QA P2-7).
  */
 export function jobProgress(ops: readonly OperationInputs[]): {
   confirmed_pct: string;
@@ -37,7 +38,7 @@ export function jobProgress(ops: readonly OperationInputs[]): {
   const estimate = weighted((o) => Math.max(o.confirmed_good_pcs, o.counted_pcs));
   const capped = Decimal.max(confirmed, Decimal.min(estimate, ESTIMATE_CAP_PCT));
   return {
-    confirmed_pct: confirmed.toFixed(1, Decimal.ROUND_HALF_UP),
-    estimate_pct: capped.toFixed(1, Decimal.ROUND_HALF_UP),
+    confirmed_pct: confirmed.toFixed(1, Decimal.ROUND_DOWN),
+    estimate_pct: capped.toFixed(1, Decimal.ROUND_DOWN),
   };
 }
