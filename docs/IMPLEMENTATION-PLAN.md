@@ -54,10 +54,10 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 **Verify:** integration test creates a site with four machines and reads them back; a second site can register the same machine ids.
 **Result:** 2026-12-01: `src/sites/sites.test.ts` creates a site, registers cutter-01, cutter-02, welder-01, paint-01 and reads them back (list and site endpoints); a second and third site register the same ids. Also: the same id twice on one site → 409 `MACHINE_EXISTS` with nothing inserted; unknown site → 404; bad body → 400 `VALIDATION_FAILED`. Endpoints: `POST /v1/sites`, `GET /v1/sites/:site`, `POST|GET /v1/sites/:site/machines`. `machines` is keyed `(site_id, machine_id)`. Signals in `packages/shared/src/signals.ts` as a zod enum with value shape and unit per signal. Not fixed by the PRD, chosen here: the unit of `state` is `state` and of `heartbeat` is `none` (only `parts_count = count` is specified); all three units are enforced on ingest, which is the stricter reading.
 
-### 1.2 Demo sites `[ ]`
+### 1.2 Demo sites `[~]`
 `POST /v1/sites` creates a site with `created_at` and scenario name; the SSE stream and every read endpoint are scoped by site (PRD 10.3).
 **Verify:** two sites created in parallel with the same machine ids keep fully separate events, sessions and stock.
-**Result:**
+**Result:** 2026-12-01, partial: `POST /v1/sites` stores `created_at` (from the injected clock) and the scenario name and generates the id (`run-<8 hex>`). `src/sites/site-isolation.test.ts` creates two sites in parallel with the same machine ids and checks scenario, `created_at` and machines stay apart. Events, sessions and stock do not exist yet; the same test is extended in phases 2, 4 and 6, and this step is closed then. Scoping rule used from here on (the PRD paths are kept, not redesigned): site-prefixed paths where the plan names them (`/v1/sites/:site/…`); for the PRD's unprefixed paths, writes carry `site_id` in the body (the ingest envelope already does) and reads take `?site=`.
 
 ---
 
