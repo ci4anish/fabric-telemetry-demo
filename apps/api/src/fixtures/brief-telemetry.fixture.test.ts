@@ -105,9 +105,9 @@ describe('brief fixture: telemetry (step 5.2)', () => {
 
   it('cutter-01 is STALE during the 35-minute gap and LIVE after', async () => {
     const byLabel = Object.fromEntries(freshness.map((f) => [f.label, f]));
-    expect(byLabel['counter 40']).toMatchObject({ freshness: 'LIVE' });
-    expect(byLabel['counter 2 (buffered)']).toMatchObject({
-      freshness: 'STALE',
+    // the 09:32 batch (RUNNING, counter 2) went out before the link dropped at 09:32:01
+    expect(byLabel['link cut']).toMatchObject({
+      freshness: 'LIVE',
       last_seen_at: '2026-03-02T09:32:00.000Z',
     });
     expect(byLabel['during the outage']).toMatchObject({
@@ -115,42 +115,71 @@ describe('brief fixture: telemetry (step 5.2)', () => {
       freshness: 'STALE',
       last_seen_at: '2026-03-02T09:32:00.000Z',
     });
-    // at 10:07 the restore has not been flushed yet: still stale
-    expect(byLabel['link restored']).toMatchObject({ freshness: 'STALE' });
-    const now = await api.request<{ machines: { freshness: string; last_seen_at: string }[] }>(
-      'GET',
-      `/v1/sites/${siteId}/machine-status`,
-    );
+    // at 10:07 the replay has not been flushed yet: still stale
+    expect(byLabel['link restored, replay from 09:00']).toMatchObject({ freshness: 'STALE' });
+    const now = await api.request<{
+      machines: { freshness: string; last_seen_at: string; state: string }[];
+    }>('GET', `/v1/sites/${siteId}/machine-status`);
     expect(now.body.machines[0]).toMatchObject({
       freshness: 'LIVE',
       last_seen_at: '2026-03-02T10:07:20.000Z',
+      state: 'RUNNING',
     });
-    // every step while the link was cut saw STALE, every step before it LIVE
+    // the session opens at 09:00 before the first heartbeat goes out: NO DATA, then LIVE until the cut,
+    // STALE at every step from the cut until the replay
     const cut = freshness.findIndex((f) => f.label === 'link cut');
-    const restored = freshness.findIndex((f) => f.label === 'link restored');
-    // the session opens at 09:00 before the first heartbeat goes out: NO DATA, then LIVE until the cut
+    const restored = freshness.findIndex((f) => f.label === 'link restored, replay from 09:00');
     expect(freshness[0]).toMatchObject({ label: 'session opened', freshness: 'NO DATA' });
     expect(freshness.slice(1, cut).every((f) => f.freshness === 'LIVE')).toBe(true);
     expect(freshness.slice(cut + 1, restored + 1).every((f) => f.freshness === 'STALE')).toBe(true);
   });
 
-  it('no duplicate rows: stored rows = distinct observations; repeats were answered `duplicate`', async () => {
+  it('the 09:30 RUNNING arrives after the 09:31 STOPPED and does not change the state intervals', async () => {
+    const { rows } = await pool.query<{ observed_at: Date; received_at: Date; value: string }>(
+      `SELECT observed_at, received_at, value FROM telemetry_events
+        WHERE site_id = $1 AND signal = 'state' AND observed_at IN ('2026-03-02T09:30:00Z', '2026-03-02T09:31:00Z')`,
+      [siteId],
+    );
+    const running930 = rows.find((r) => r.value === 'RUNNING')!;
+    const stopped931 = rows.find((r) => r.value === 'STOPPED')!;
+    expect(running930.received_at.getTime()).toBeGreaterThan(stopped931.received_at.getTime());
+    const timeline = await api.request<{ state_intervals: unknown[] }>(
+      'GET',
+      `/v1/machines/cutter-01/timeline?site=${siteId}&from=2026-03-02T09:00:00Z&to=2026-03-02T10:10:00Z`,
+    );
+    expect(timeline.body.state_intervals).toEqual([
+      { state: 'RUNNING', from: '2026-03-02T09:05:00.000Z', to: '2026-03-02T09:31:00.000Z' },
+      { state: 'STOPPED', from: '2026-03-02T09:31:00.000Z', to: '2026-03-02T09:32:00.000Z' },
+      { state: 'RUNNING', from: '2026-03-02T09:32:00.000Z', to: null },
+    ]);
+  });
+
+  it('no duplicate rows: stored rows = distinct observations; the full replay was answered `duplicate`', async () => {
     const rows = await pool.query(
       'SELECT count(*)::int AS n, count(DISTINCT event_id)::int AS d FROM telemetry_events WHERE site_id = $1',
       [siteId],
     );
     expect(rows.rows[0]).toEqual({ n: gateway.producedIds.size, d: gateway.producedIds.size });
-    // 09:20 reading twice in one batch (1) + the 09:32 batch replayed after its lost response (heartbeat + RUNNING)
-    expect(gateway.totals).toMatchObject({
-      duplicate: 3,
+    // everything delivered before the cut (09:00:00–09:32:00) came back in the replay, plus the
+    // 09:20 reading sent twice; nothing was a conflict, nothing was parked
+    const deliveredBeforeCut = await pool.query(
+      "SELECT count(*)::int AS n FROM telemetry_events WHERE site_id = $1 AND observed_at <= '2026-03-02T09:32:00Z'",
+      [siteId],
+    );
+    expect(gateway.totals).toEqual({
+      accepted: gateway.producedIds.size,
+      duplicate: deliveredBeforeCut.rows[0].n + 1,
       conflict: 0,
       quarantined: 0,
       rejected: 0,
     });
-    // the 09:32 batch (2 events) was stored, but its response was lost: the gateway only ever heard
-    // `duplicate` for those two, so its own `accepted` count is 2 short of what the server stored
-    expect(gateway.totals.accepted).toBe(gateway.producedIds.size - 2);
-    expect(gateway.batches.filter((b) => b.counts === null)).toMatchObject([{ size: 2 }]);
+    // the replay went out as one batch at 10:07:00 carrying every observation since 09:00
+    const replay = gateway.batches.find((b) => b.at.toISOString() === '2026-03-02T10:07:00.000Z')!;
+    const observedUpTo1007 = await pool.query(
+      "SELECT count(*)::int AS n FROM telemetry_events WHERE site_id = $1 AND observed_at <= '2026-03-02T10:07:00Z'",
+      [siteId],
+    );
+    expect(replay.size).toBe(observedUpTo1007.rows[0].n);
     // one batch per second at most
     const sendTimes = gateway.batches.map((b) => b.at.getTime());
     for (let i = 1; i < sendTimes.length; i++)

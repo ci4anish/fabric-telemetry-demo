@@ -1,5 +1,5 @@
 # `docker compose up`            → db + app on http://localhost:3000
-# `docker compose run --rm test` → the whole test suite against its own database (test-db)
+# `docker compose run --rm test` → the whole test suite, with its own database inside the test container
 services:
   db:
     image: postgres:16-alpine
@@ -28,31 +28,13 @@ services:
       db:
         condition: service_healthy
 
-  test-db:
-    image: postgres:16-alpine
-    profiles: [test]
-    environment:
-      POSTGRES_USER: steelview
-      POSTGRES_PASSWORD: steelview-test
-      POSTGRES_DB: steelview_test
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U steelview -d steelview_test']
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
+  # Runs every test against its own throwaway Postgres inside the same container (see
+  # scripts/test-in-container.sh): `run --rm` removes it, and nothing else is started.
   test:
     build:
       context: .
       target: test
     profiles: [test]
-    environment:
-      DATABASE_URL: postgres://steelview:steelview-test@test-db:5432/steelview_test
-    depends_on:
-      test-db:
-        condition: service_healthy
 
 volumes:
   db-data:

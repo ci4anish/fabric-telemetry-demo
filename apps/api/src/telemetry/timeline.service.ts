@@ -34,6 +34,7 @@ export class TimelineService {
         to,
         baseline: inputs.baseline,
         initialState: inputs.initialState,
+        lastBefore: inputs.lastBefore,
       },
       inputs.events,
       timelineConfig(machine),

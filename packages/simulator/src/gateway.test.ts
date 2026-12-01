@@ -161,6 +161,41 @@ describe('Gateway (step 5.1)', () => {
   });
 });
 
+describe('Gateway: late delivery and full replay (PRD 10.4)', () => {
+  it('a held-back observation goes out after later ones; replaySince re-sends everything since, each once', async () => {
+    const srv = fakeServer();
+    const gw = newGateway(srv);
+    const running = gw.state('m', 'RUNNING'); // 09:00:00
+    gw.holdBack(running);
+    srv.clock.advance(1000);
+    const stopped = gw.state('m', 'STOPPED'); // 09:00:01
+    await gw.flush();
+    gw.releaseHeldBack();
+    srv.clock.advance(1000);
+    await gw.flush();
+    expect(srv.batches.map((b) => b.events.map((e) => e.event_id))).toEqual([
+      [stopped.event_id],
+      [running.event_id],
+    ]);
+    // running keeps its own stamps: observed first, sequence 1
+    expect(running).toMatchObject({ source_sequence: 1, observed_at: '2026-03-02T09:00:00.000Z' });
+
+    gw.cutLink();
+    srv.clock.advance(1000);
+    const buffered = gw.heartbeat('m'); // 09:00:03, never delivered yet
+    gw.restoreLink();
+    expect(gw.replaySince(new Date('2026-03-02T09:00:00Z'))).toBe(3);
+    srv.clock.advance(1000);
+    await gw.flush();
+    expect(srv.batches[2]!.events.map((e) => e.event_id)).toEqual([
+      running.event_id,
+      stopped.event_id,
+      buffered.event_id,
+    ]);
+    expect(gw.buffered).toBe(0);
+  });
+});
+
 describe('Scheduler', () => {
   it('runs tasks in time order (ties in insertion order) and moves the fake clock to each', async () => {
     const clock = new FakeClock('2026-03-02T09:00:00Z');

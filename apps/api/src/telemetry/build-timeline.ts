@@ -25,6 +25,8 @@ export interface TimelineContext {
   baseline: TimelineEvent | null;
   /** Last `state` event before `from`: the initial state. */
   initialState: TimelineEvent | null;
+  /** Last event of any signal before `from`: seeds lastSeenAt, so a gap that began earlier is seen. */
+  lastBefore: TimelineEvent | null;
 }
 
 export interface TimelineConfig {
@@ -141,11 +143,12 @@ export function buildTimeline(
   }
 
   let prevGood: Reading | null = context.baseline ? toReading(context.baseline) : null;
-  // Silence is measured inside the range: events before `from` are not read, so the window start
-  // counts as the last observation. Holes that straddle `from` are therefore not seen.
-  let lastObservedAt = t(context.from);
+  // The last observation before `from` (query 4) seeds lastSeenAt, so a silence that began before
+  // the range is measured from where it really began. With no earlier event there is no baseline
+  // either, so the first reading in the range starts the count and no hole before it matters.
+  let lastSeenAt: Date | null = context.lastBefore?.observed_at ?? null;
+  let lastObservedAt = lastSeenAt ? t(lastSeenAt) : t(context.from);
   let maxHole = 0;
-  let lastSeenAt: Date | null = null;
 
   for (const e of ordered) {
     const at = t(e.observed_at);

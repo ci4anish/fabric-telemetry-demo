@@ -55,6 +55,9 @@ export class Gateway {
 
   /** Every distinct observation this gateway produced (for checks: row count = distinct observations). */
   readonly producedIds = new Set<string>();
+  /** Every observation, in the order it was made (what a replay draws from). */
+  private readonly log: EventEnvelope[] = [];
+  private heldBack: EventEnvelope[] = [];
   readonly totals = emptyCounts();
   readonly batches: BatchReport[] = [];
   private lastSent: unknown[] = [];
@@ -106,6 +109,7 @@ export class Gateway {
       mapping_version: this.mappingVersion,
     } as EventEnvelope;
     this.producedIds.add(event.event_id);
+    this.log.push(event);
     this.buffer.push(event);
     return event;
   }
@@ -183,6 +187,27 @@ export class Gateway {
   /** The same event twice in the buffer, e.g. a gateway that re-queues on a timeout. */
   repeat(event: EventEnvelope): void {
     this.buffer.push(event);
+  }
+  /** Takes an observation out of the buffer; it goes out only after releaseHeldBack(), i.e. late. */
+  holdBack(event: EventEnvelope): void {
+    const i = this.buffer.indexOf(event);
+    if (i >= 0) this.buffer.splice(i, 1);
+    this.heldBack.push(event);
+  }
+  releaseHeldBack(): void {
+    this.buffer.push(...this.heldBack);
+    this.heldBack = [];
+  }
+  /**
+   * Re-sends every observation made at or after `since`, in observation order: the ones the server
+   * already has as well as the ones still buffered (each once). Returns how many are queued.
+   */
+  replaySince(since: Date): number {
+    const replay = this.log.filter((e) => Date.parse(e.observed_at) >= since.getTime());
+    const replayed = new Set(replay);
+    const rest = this.buffer.filter((e) => !replayed.has(e as EventEnvelope));
+    this.buffer = [...replay, ...rest];
+    return replay.length;
   }
   shuffleDelivery(): void {
     this.shuffleNext = true;
