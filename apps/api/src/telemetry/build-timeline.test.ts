@@ -297,6 +297,25 @@ describe('buildTimeline (step 3.1, PRD 2.7)', () => {
     expect(steady.segments).toMatchObject([{ parts: 2, flags: [], max_hole_ms: 10_000 }]);
   });
 
+  it('QA P2-9: a gap wholly before `from` still flags the segment that spans it', () => {
+    // baseline 08:00, silence until heartbeats from 08:50, range from 09:00, next reading 09:05
+    const baseline = count('08:00', 10);
+    const before = [beat('08:50'), beat('08:50:10'), beat('08:59:55')];
+    const inRange = [beat('09:00:05'), count('09:05', 15)];
+    const wider = buildTimeline(ctx('07:00', '10:00'), [baseline, ...before, ...inRange], config);
+    expect(wider.segments[1]).toMatchObject({ parts: 5, flags: ['gap'], max_hole_ms: 50 * 60_000 });
+    const narrow = buildTimeline(
+      ctx('09:00', '10:00', {
+        baseline,
+        lastBefore: before.at(-1)!,
+        holeBeforeFromMs: 50 * 60_000,
+      }),
+      inRange,
+      config,
+    );
+    expect(narrow.segments).toEqual([wider.segments[1]]);
+  });
+
   it('query 4 seeds lastSeenAt: a machine silent through the whole range was last seen before it', () => {
     const tl = buildTimeline(ctx('09:00', '10:00', { lastBefore: beat('08:41:30') }), [], config);
     expect(tl.lastSeenAt).toEqual(at('08:41:30'));

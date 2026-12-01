@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MachineDto, TimelineDto } from '@steelview/shared';
 import { CLOCK, type Clock } from '../clock';
+import { badRequest } from '../http/errors';
 import { SitesService } from '../sites/sites.service';
 import { buildTimeline, type Timeline, type TimelineConfig } from './build-timeline';
 import { timelineDto } from './serialize';
@@ -35,6 +36,7 @@ export class TimelineService {
         baseline: inputs.baseline,
         initialState: inputs.initialState,
         lastBefore: inputs.lastBefore,
+        holeBeforeFromMs: inputs.holeBeforeFromMs,
       },
       inputs.events,
       timelineConfig(machine),
@@ -51,9 +53,16 @@ export class TimelineService {
     from?: string,
     to?: string,
   ): Promise<TimelineDto> {
-    const machine = await this.sites.getMachine(siteId, machineId);
     const end = to ? new Date(to) : new Date(this.clock.now().getTime() + 60_000);
     const start = from ? new Date(from) : new Date(end.getTime() - 24 * 3600_000);
+    // e.g. `from` in the future with the default `to` (QA P2-10): an empty or inverted range is a
+    // mistake in the request, not an empty timeline
+    if (start.getTime() >= end.getTime())
+      throw badRequest(
+        'INVALID_RANGE',
+        `from (${start.toISOString()}) must be before to (${end.toISOString()})`,
+      );
+    const machine = await this.sites.getMachine(siteId, machineId);
     const [tl, receipts] = await Promise.all([
       this.build(siteId, machine, start, end),
       this.repo.receiptCounts(siteId, machineId),

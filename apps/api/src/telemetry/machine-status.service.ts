@@ -48,7 +48,7 @@ export class MachineStatusService {
       SELECT e.observed_at, e.value, e.quality FROM telemetry_events e
        WHERE e.site_id = m.site_id AND e.machine_id = m.machine_id
          ${signal ? sql`AND e.signal = ${signal}` : sql``} ${extra}
-       ORDER BY e.observed_at DESC, e.source_sequence DESC LIMIT 1`;
+       ORDER BY e.observed_at DESC, e.source_sequence DESC, e.event_id DESC LIMIT 1`;
 
     const { rows } = await this.db.execute<StatusRow>(sql`
       SELECT m.machine_id, m.name, m.heartbeat_interval_s,
@@ -72,7 +72,7 @@ export class MachineStatusService {
            WHERE e.site_id = m.site_id AND e.machine_id = m.machine_id AND e.signal = 'state'
              AND e.quality = 'good' AND e.value = st.value
              AND e.observed_at > coalesce(st_prev.observed_at, '-infinity'::timestamptz)
-           ORDER BY e.observed_at, e.source_sequence LIMIT 1) st_from ON true
+           ORDER BY e.observed_at, e.source_sequence, e.event_id LIMIT 1) st_from ON true
         -- data-quality badge: latest counter reading, and since when readings are not good
         LEFT JOIN LATERAL (${latest('parts_count')}) pc ON true
         LEFT JOIN LATERAL (${latest('parts_count', sql`AND e.quality = 'good'`)}) pc_good ON true
@@ -80,7 +80,7 @@ export class MachineStatusService {
           SELECT e.observed_at FROM telemetry_events e
            WHERE e.site_id = m.site_id AND e.machine_id = m.machine_id AND e.signal = 'parts_count'
              AND e.observed_at > coalesce(pc_good.observed_at, '-infinity'::timestamptz)
-           ORDER BY e.observed_at, e.source_sequence LIMIT 1) bad_from ON pc.quality <> 'good'
+           ORDER BY e.observed_at, e.source_sequence, e.event_id LIMIT 1) bad_from ON pc.quality <> 'good'
        WHERE m.site_id = ${siteId}
        ORDER BY m.machine_id`);
 
