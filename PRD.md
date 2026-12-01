@@ -247,6 +247,7 @@ Decisions are stored in `production_confirmations` (append-only, the latest deci
 - An increase larger than `max_parts_per_minute × minutes between the two readings` is **counted, but flagged** `implausible`. Typical cause: a mapping bug reading the wrong register (32 → 40032 in 5 minutes).
 - It uses the same mechanism as data gaps: auto count, an entry in the confirmation list, a person's decision for the range via `production_confirmations`.
 - Gaps (2.3) and implausible increases share one **"Needs confirmation"** list, with a reason per entry: `gap` or `implausible`.
+- **Off in the demo.** `max_parts_per_minute` is nullable; `null` disables the check. Demo runs register their machines with `null`, because accelerated playback produces parts faster than any real machine (8 parts in 5 real seconds) and every reading would be flagged. The rule stays in the product and is covered by tests with the injected clock. The brief does not require it; one line in the README.
 
 ### 2.6 Decided: implementation and counter overflow
 
@@ -376,7 +377,7 @@ erDiagram
     machines {
         text machine_id PK
         text site_id FK
-        int max_parts_per_minute
+        int max_parts_per_minute "null = no plausibility check"
     }
 
     telemetry_events {
@@ -438,7 +439,7 @@ The reconciliation list is also computed at read time: segments with parts that 
 
 - **Session timestamps are set by the server** when the API call arrives (`opened_at` on open, `closed_at` on close); clients never send a time. `closed_by` records who closed the session (the operator, the operator whose new scan auto-closed it, or a supervisor). The server and gateway clocks may differ by seconds (NTP); this only shifts session boundaries slightly and is a known limitation for the README.
 
-- **Forgotten open session: highlighted, never auto-closed in this demo.** A session left open (operator went home) silently credits later parts to the wrong job, because technically a session exists. The live machine list shows a warning badge next to the session when it has been open longer than 12 h ("J-100 · Ivan · open for 22 h"). README improvement, out of scope: auto-close open sessions at shift end (`close_reason = shift_end`); needs a shift schedule and must not close legitimate overtime or night-shift work.
+- **Forgotten open session: highlighted, never auto-closed in this demo.** A session left open (operator went home) silently credits later parts to the wrong job, because technically a session exists. The live machine list shows a warning badge next to the session when it has been open longer than 12 h ("J-100 · Ivan · open for 22 h"). It cannot appear in the demo: session times are set by the server and every run starts from zero, so no session is ever 12 h old; the badge logic is covered by tests with the injected clock. README improvement, out of scope: auto-close open sessions at shift end (`close_reason = shift_end`); needs a shift schedule and must not close legitimate overtime or night-shift work.
 
 ### 4.4 Delayed events and "possibly incomplete" counts
 
@@ -725,7 +726,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 1. **Simulation run bar + simulated shop floor** (runs in this browser tab): Orders → Operators scan → Machines → Gateways, animated as a conveyor. Collapsible ("Hide simulator"); collapsed, what remains is the product page.
 2. **API strip:** everything crossing it is a real API call: `POST /v1/jobs`, `POST /v1/sessions`, `POST /v1/ingest`.
 3. **Steelview band = the product**, fed only by the server over SSE, never by simulator state:
-   - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3);
+   - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3; tests only, never reached in a demo run);
    - job progress (confirmed vs estimate, 8.3);
    - ingest results (accepted / duplicate / quarantined / rejected);
    - "Needs confirmation" list with Confirm / Correct, writing `production_confirmations` (2.3, 2.5, 4.3).
@@ -746,11 +747,12 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 - The whole workflow is simulated in the browser tab: creating jobs, operators opening sessions, machines working, gateways buffering and sending. The gateway is frontend code that sends events to the backend, buffers them while the link is cut and replays them.
 - **It talks to the backend only through public APIs** (`/v1/jobs`, `/v1/sessions`, `/v1/ingest`, registry endpoints). The backend has no "simulation mode"; real gateways and a real quoting module would use the same APIs.
 - **Jobs are created by the simulator** via `POST /v1/jobs` (job + operations with planned qty and effort), standing in for the quoting module of set A. README: in the real system jobs come from accepted quotes.
-- **Time compression** in demo: 1 minute of shift = 1 second real; the 30 s stale threshold stays real, so a 35-minute outage (35 s) really turns a machine stale.
+- **One clock: every timestamp is real.** The simulator plays scenarios faster (the brief's 35-minute outage lasts ~35 s, a 25-minute counting stretch ~25 s), but each event's `observed_at` is the real moment it is produced, and sessions get real server time. So staleness (`now − last_seen_at`), the data-gap threshold, heartbeats (every 10 s), session joins and SSE ages all compare real times. There is no "shift time" in the UI.
+  - Rejected: stamping events with a compressed "shift time". The server's `now` and `opened_at` are real, so staleness, session joins and plausibility would compare two incomparable clocks.
 
 ### 10.2 Scenarios
 
-- **Normal shift** (default): orders keep arriving, operators scan them onto machines, machines run (cutters count parts, welder/paint report states), operators confirm quantities with a few rejects; heartbeats every 10 s of shift time. Runs until stopped.
+- **Normal shift** (default): orders keep arriving, operators scan them onto machines, machines run (cutters count parts, welder/paint report states), operators confirm quantities with a few rejects; heartbeats every 10 s (real). Runs until stopped.
 - **Brief fixture:** cutter-01 plays the take-home script exactly; the other machines keep the normal shift. Ends by itself.
 - **Disturbances** on a chosen machine, on top of either scenario: cut network, restore + replay, restart machine (counter reset), restart gateway (new `adapter_instance_id`), duplicate burst, shuffle delivery order, unknown signal (quarantine), malformed event (rejected).
 - Option, decided with scope: when a cutter finishes a plate, the simulator also calls the stock `transform` command.
@@ -773,6 +775,7 @@ demo_runs
 ### 10.4 Fixture tests
 
 - Separate code, no UI: one command runs them against real Postgres with an injected clock (`npm test` or a compose `test` service; section 11).
+- They use the brief's literal timestamps (09:00, 09:05, … 35-minute gap) with the injected clock moved step by step: no speed-up. Two clocks for two purposes, each honest: the test clock for fixtures, real time for the demo.
 - They reuse the scenario scripts but not the browser.
 
 ## 11. Runtime, deployment, README
@@ -844,6 +847,7 @@ Known limitations:
 - Hidden counter reset (3 → restart → 7 looks like +4) is undetectable from the counter alone (2.2).
 - Counter overflow is treated as a reset, losing a few parts once per ~65k (2.6).
 - Server vs gateway clock difference shifts session boundaries by seconds (4.3, 4.4).
+- The demo plays scenarios faster than real time with real timestamps; the plausibility check is off for demo machines (2.5, 10.1).
 - Single backend instance: in-process SSE fan-out and ticker (11.0a).
 - No authentication in the demo (11.0b).
 - One session = one job per machine; nested cutting for several jobs at once is not modelled (4).

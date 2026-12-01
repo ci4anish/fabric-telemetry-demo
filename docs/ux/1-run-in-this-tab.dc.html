@@ -47,13 +47,9 @@ a{color:#1D5FD1}a:hover{color:#0F3F99}
         </div>
         <span style="font-size: 13px; color: #4A5361">Normal shift · its own site, started from zero 3 min 20 s ago · only one run at a time</span>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 2px; padding: 6px 12px; border-radius: 8px; background: #FBF7F1; border: 1px solid #E8DCC8">
-        <span style="font-size: 12px; color: #4A5361">Shift time</span>
-        <span style="font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600">09:20</span>
-      </div>
-      <div role="group" aria-label="Speed" style="display: flex; border: 1px solid #E8DCC8; border-radius: 8px; overflow: hidden">
-        <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 12px; border: 0; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Real time</button>
-        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid #E8DCC8; background: #14181F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">1 min = 1 s</button>
+      <div role="group" aria-label="Playback speed" style="display: flex; border: 1px solid #E8DCC8; border-radius: 8px; overflow: hidden">
+        <button type="button" aria-pressed="false" style="min-height: 44px; padding: 0 12px; border: 0; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Real pace</button>
+        <button type="button" aria-pressed="true" style="min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid #E8DCC8; background: #14181F; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Fast ×60</button>
       </div>
       <button type="button" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid #14181F; background: #14181F; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1"></rect></svg>
@@ -355,7 +351,7 @@ class Component extends DCLogic {
     const rows = [
       row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'since 09:05', work: 'J-100 · op 10 Cutting', workNote: 'Ivan · since 09:00', longSession: false, fresh: 'LIVE', seen: '1 s ago', parts: '24', partsNote: 'counted · 0 confirmed', incomplete: false, flash: true }),
       row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'last known, since 08:41', work: 'J-101 · op 10 Cutting', workNote: 'Petro · since 08:40', longSession: false, fresh: 'STALE', seen: '09:08 · 12 min ago', parts: '40', partsNote: 'counted · 0 confirmed', incomplete: true, flash: false }),
-      row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', stateNote: 'since 08:50', work: 'J-100 · op 20 Welding', workNote: 'Olena · since yesterday 11:02', longSession: true, fresh: 'LIVE', seen: '4 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false }),
+      row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', stateNote: 'since 08:50', work: 'J-100 · op 20 Welding', workNote: 'Olena · since 08:30', longSession: false, fresh: 'LIVE', seen: '4 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false }),
       row({ id: 'paint-01', type: 'Paint booth', state: 'UNAVAILABLE', stateNote: 'controller not answering since 09:12', work: 'No session', workNote: '', longSession: false, fresh: 'LIVE', seen: 'gateway 3 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false })
     ];
     const bar = (w, c) => 'position: absolute; left: 0; top: 0; height: 8px; width: ' + w + '; background: ' + c;

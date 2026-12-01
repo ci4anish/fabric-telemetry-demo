@@ -50,7 +50,7 @@ Vitest in api and packages; compose `test` service with its own Postgres, runnin
 ## Phase 1 — Registry and demo runs (PRD 1.7, 10.3)
 
 ### 1.1 Registry `[ ]`
-Tables `sites`, `machines` (incl. `max_parts_per_minute`, heartbeat interval), `signals` (seeded: `state`, `parts_count`, `heartbeat`), `mapping_versions`. Endpoints to create a site and register its machines and mapping versions; read endpoints.
+Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval), `signals` (seeded: `state`, `parts_count`, `heartbeat`), `mapping_versions`. Endpoints to create a site and register its machines and mapping versions; read endpoints.
 **Verify:** integration test creates a site with four machines and reads them back.
 **Result:**
 
@@ -131,7 +131,7 @@ Parts per session / operation via `buildTimeline` over the session range; `sessi
 **Result:**
 
 ### 5.2 Fixture test (telemetry) `[ ]`
-Simulator in Node against the real API and DB, fake clock, fresh site: plays the brief script.
+Simulator in Node against the real API and DB, fake clock, fresh site: plays the brief script with its literal timestamps (09:00 …), moving the injected clock step by step; no speed-up.
 **Verify:** 42 parts attributed to J-100 op 10, exactly once; cutter-01 `STALE` during the 35-min gap and `LIVE` after; no duplicate rows in the event store (row count = distinct observations).
 **Result:**
 
@@ -182,7 +182,7 @@ No run: scenario picker + Start. Running here: run id, Stop, lease renewal every
 **Result:**
 
 ### 8.3 Simulator in the browser `[ ]`
-Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; time compression 1 min = 1 s.
+Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; scenarios play faster than real time but every timestamp is real (PRD 10.1); demo machines registered with `max_parts_per_minute = null`.
 **Verify:** a 10-minute normal shift runs without console errors; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10.
 **Result:**
 
