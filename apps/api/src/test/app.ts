@@ -27,6 +27,7 @@ export async function createTestApp(
   return { app, clock, close: () => app.close() };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test bodies are asserted field by field
 export interface ApiResponse<T = any> {
   status: number;
   body: T;

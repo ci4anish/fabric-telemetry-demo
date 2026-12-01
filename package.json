@@ -14,7 +14,7 @@
   "scripts": {
     "build": "npm run build -w packages/shared -w packages/simulator -w apps/api -w apps/web",
     "test": "npm run test -w packages/shared -w packages/simulator -w apps/api",
-    "typecheck": "npm run build -w packages/shared && npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run build -w packages/shared -w packages/simulator && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

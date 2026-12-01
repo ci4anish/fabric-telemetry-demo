@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "^11.2.12",
+    "@steelview/simulator": "^0.1.0",
     "@swc/core": "^1.16.22",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
