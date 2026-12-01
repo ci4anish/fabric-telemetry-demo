@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { text } from './text';
 import { businessId, isoTimestamp, siteId } from './ids';
 
 export const operationInput = z.strictObject({
   /** Routing step number: 10 cutting, 20 welding, 30 painting. */
   op_no: z.number().int().positive().max(9999),
-  name: z.string().min(1).max(120),
+  name: text(1, 120),
   planned_qty_pcs: z.number().int().positive(),
   /** Planned effort of the whole operation; the weight in job progress (PRD 8.1). */
   planned_effort_min: z.number().int().positive(),
@@ -15,7 +16,7 @@ export const createJobRequest = z
   .strictObject({
     site_id: siteId,
     job_id: businessId,
-    description: z.string().min(1).max(500),
+    description: text(1, 500),
     quantity_ordered_pcs: z.number().int().positive(),
     due_at: isoTimestamp.nullable().default(null),
     operations: z.array(operationInput).min(1).max(50),

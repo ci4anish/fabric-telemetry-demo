@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { text } from './text';
 import { businessId, siteId } from './ids';
 
 /** Mass, money and dimensions travel as decimal strings, never JSON numbers (CLAUDE.md). */
@@ -15,7 +16,7 @@ export const registerMaterialsRequest = z.strictObject({
     .array(
       z.strictObject({
         material_id: businessId,
-        grade: z.string().min(1).max(64),
+        grade: text(1, 64),
         density_kg_per_m3: decimalString(3),
       }),
     )
@@ -32,14 +33,14 @@ export const receiveRequest = z
     ...base,
     lot_id: businessId,
     material_id: businessId,
-    heat_number: z.string().min(1).max(64),
+    heat_number: text(1, 64),
     thickness_mm: decimalString(1),
     length_mm: decimalString(1),
     width_mm: decimalString(1),
     price_per_kg: decimalString(4),
     currency: z.string().regex(/^[A-Z]{3}$/),
     on_hold: z.boolean().default(false),
-    hold_reason: z.string().min(1).max(500).nullable().default(null),
+    hold_reason: text(1, 500).nullable().default(null),
   })
   .refine((r) => !r.on_hold || r.hold_reason !== null, {
     message: 'on_hold needs a hold_reason',
@@ -63,19 +64,19 @@ export const scrapRequest = z.strictObject({
   ...base,
   lot: businessId,
   qty_pcs: qty.default(1),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 export const holdRequest = z.strictObject({
   ...base,
   lot: businessId,
   qty_pcs: qty.default(1),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 /** Reverses a whole command, never a single movement (PRD 5.6). */
 export const reverseRequest = z.strictObject({
   ...base,
   command_id: z.uuid(),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 
 /** POST /v1/stock/transform: cutting (PRD 7.1). */

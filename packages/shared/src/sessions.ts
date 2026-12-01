@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { text } from './text';
 import { businessId, siteId } from './ids';
 
 export const registerOperatorsRequest = z.strictObject({
@@ -6,8 +7,8 @@ export const registerOperatorsRequest = z.strictObject({
     .array(
       z.strictObject({
         operator_id: businessId,
-        name: z.string().min(1).max(120),
-        badge_code: z.string().min(1).max(64),
+        name: text(1, 120),
+        badge_code: text(1, 64),
       }),
     )
     .min(1)

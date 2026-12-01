@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   INGEST_STATUSES,
+  isStorableText,
+  sanitizeJson,
   type IngestEventResult,
   type IngestResponse,
   type IngestStatus,
@@ -131,7 +133,7 @@ export class IngestService {
               event_id: p.eventId,
               machine_id: p.machineId,
               reason: p.reason,
-              errors: p.errors,
+              errors: p.errors ? sanitizeJson(p.errors) : null,
               // as received; a raw JSON null must stay JSON null, not SQL NULL
               raw: sql`${JSON.stringify(p.raw ?? null)}::jsonb`,
               received_at: now,
@@ -185,7 +187,15 @@ export class IngestService {
     for (const raw of rawEvents) {
       if (!raw || typeof raw !== 'object') continue;
       const { site_id, machine_id } = raw as Record<string, unknown>;
-      if (typeof site_id === 'string' && typeof machine_id === 'string')
+      // only ids that can be query parameters at all; anything else is an unknown machine
+      if (
+        typeof site_id === 'string' &&
+        typeof machine_id === 'string' &&
+        site_id.length <= 64 &&
+        machine_id.length <= 64 &&
+        isStorableText(site_id) &&
+        isStorableText(machine_id)
+      )
         pairs.set(key(site_id, machine_id), [site_id, machine_id]);
     }
     if (pairs.size === 0) return new Set();

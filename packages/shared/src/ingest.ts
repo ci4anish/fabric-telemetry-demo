@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { text } from './text';
 import { isoTimestamp } from './ids';
 import { qualitySchema } from './signals';
 
@@ -10,19 +11,19 @@ import { qualitySchema } from './signals';
 export const eventEnvelopeSchema = z.strictObject({
   event_id: z.uuid(),
   schema_version: z.literal(1),
-  site_id: z.string().min(1).max(64),
-  machine_id: z.string().min(1).max(64),
+  site_id: text(1, 64),
+  machine_id: text(1, 64),
   /** Must change on every adapter start, because source_sequence restarts from 1 (PRD 1.3). */
-  adapter_instance_id: z.string().min(1).max(128),
+  adapter_instance_id: text(1, 128),
   source_sequence: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   /** Gateway clock, UTC; > server now + 1 min is rejected. */
   observed_at: isoTimestamp,
-  signal: z.string().min(1).max(64),
+  signal: text(1, 64),
   value: z.json(),
-  unit: z.string().min(1).max(32),
+  unit: text(1, 32),
   quality: qualitySchema,
   /** Diagnostics only; never validated against a registry (PRD 1.6). */
-  mapping_version: z.string().min(1).max(64),
+  mapping_version: text(1, 64),
 });
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;
 

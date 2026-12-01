@@ -9,4 +9,5 @@ export * from './registry';
 export * from './sessions';
 export * from './signals';
 export * from './stock';
+export * from './text';
 export * from './telemetry';
