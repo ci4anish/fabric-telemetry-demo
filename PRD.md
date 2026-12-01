@@ -764,6 +764,7 @@ Isolation instead of coordination: every simulation gets its own factory, so sim
 - **The simulation lives in the tab that started it.** Stop, closing the tab or a reload ends it; the site stays. Opening `/sites/<id>` in a tab that is not simulating it (a reload, a shared link) shows that site's server state, its machines going `STALE`, plus a **Start new** button.
 - **No site in the URL:** a simple screen with the scenario picker and Start.
 - Fixture tests get the same isolation: one site per test.
+- **Identifiers are per site.** Every run reuses the same readable ids (`cutter-01`, `J-100`, `P-7`, operators), so every table that holds a business id carries `site_id` and keys it as `(site_id, id)`; the sessions `EXCLUDE` constraint includes `site_id`. `event_id` is a UUID and stays globally unique.
 - README: old demo sites accumulate; a cleanup job would remove them.
 - Rejected: **one global run at a time** (`demo_runs`, a partial unique index for one active run, a 60 s lease against abandoned tabs, a "running in another browser" screen with take-over). It was distributed coordination built only for the demo; per-tab sites remove the conflict instead of managing it.
 

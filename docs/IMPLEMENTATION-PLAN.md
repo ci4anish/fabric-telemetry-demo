@@ -6,7 +6,7 @@ Rules for whoever implements this:
 - Small steps, in order. Each step ends with its **Verify** check passing; then set its status and fill **Result** (what was verified, any deviation from the PRD).
 - Status: `[ ]` not started, `[~]` in progress, `[x]` done.
 - One commit per step (or a few small ones), so every change can be read as a diff.
-- Ask the user before starting a new layer: before phase 8 (UI) and before phase 9 (deploy).
+- Ask the user before starting a new layer: before phase 8 (UI), phase 9 (deploy) and phase 10 (animation).
 - Any new library, service or infra choice not in PRD 11.0b: ask first.
 - Secrets only in git-ignored `.env`.
 - Money and mass: `numeric` in Postgres, strings over the wire, `decimal.js` in code. Never `number`.
@@ -50,8 +50,8 @@ Vitest in api and packages; compose `test` service with its own Postgres, runnin
 ## Phase 1 — Registry and demo sites (PRD 1.6, 1.7, 10.3)
 
 ### 1.1 Registry `[ ]`
-Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval). Signals are a zod enum in `packages/shared` (`state | parts_count | heartbeat`, with value type and unit), not a table. Endpoints to create a site and register its machines; read endpoints.
-**Verify:** integration test creates a site with four machines and reads them back.
+Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval). **Every business identifier is unique within its site, not globally** (PRD 10.3): `machine_id`, `job_id`, `lot_id`, `operator_id` are keyed `(site_id, id)` in every table that holds them, and the sessions `EXCLUDE` constraint includes `site_id`; `event_id` (a UUID) stays globally unique. Signals are a zod enum in `packages/shared` (`state | parts_count | heartbeat`, with value type and unit), not a table. Endpoints to create a site and register its machines; read endpoints.
+**Verify:** integration test creates a site with four machines and reads them back; a second site can register the same machine ids.
 **Result:**
 
 ### 1.2 Demo sites `[ ]`
@@ -84,7 +84,7 @@ In `apps/api` (or `packages/shared` if the web needs it): state intervals, count
 **Result:**
 
 ### 3.2 Timeline read API `[ ]`
-The four queries of PRD 2.7; `GET /v1/machines/:id/timeline?from&to`.
+The three queries of PRD 2.7; `GET /v1/machines/:id/timeline?from&to`.
 **Verify:** integration test with stored events returns the same result as the pure function.
 **Result:**
 
@@ -123,8 +123,8 @@ Implementation note: run `buildTimeline` once per machine over the window, then 
 ## Phase 5 — Simulator core and the brief's telemetry fixture (PRD 10)
 
 ### 5.1 Simulator engine `[ ]`
-`packages/simulator`: scenario engine with an injectable clock and transport (fetch); gateway with buffer, link cut / restore, replay, restart (new `adapter_instance_id`); brief fixture script for cutter-01.
-**Verify:** unit tests: buffered events are replayed in full; restart resets `source_sequence`.
+`packages/simulator`: scenario engine with an injectable clock and transport (fetch); gateway that collects events and sends one batch per second (PRD 10.1), with buffer, link cut / restore, replay, restart (new `adapter_instance_id`); brief fixture script for cutter-01.
+**Verify:** unit tests: buffered events are replayed in full; restart resets `source_sequence`; a gateway never sends more than one batch per second.
 **Result:**
 
 ### 5.2 Fixture test (telemetry) `[ ]`
@@ -142,8 +142,8 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 **Result:**
 
 ### 6.2 Commands `[ ]`
-`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result);
-Implementation note: a retry with the same key while the first transaction is still open blocks on the unique index of `stock_commands` and, after the first commits, hits the uniqueness (or `ON CONFLICT DO NOTHING` returns no row). Catch that path and return the stored result, never a 500; if the first transaction rolled back, the retry simply proceeds. receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result) and the commands built on it: receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+Implementation note: a retry with the same key while the first transaction is still open blocks on the unique index of `stock_commands` and, after the first commits, hits the uniqueness (or `ON CONFLICT DO NOTHING` returns no row). Catch that path and return the stored result, never a 500; if the first transaction rolled back, the retry simply proceeds.
 **Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); after the test suite no lot has a negative `available`.
 **Result:**
 
@@ -171,7 +171,7 @@ Snapshot on connect, then one 2 s ticker per site with connected clients: recomp
 ## Phase 8 — Frontend without animation (ask the user before starting)
 
 ### 8.1 Page layout and Steelview column `[ ]`
-Layout A (PRD 9.1): simulator column left, vertical API strip, product column right, machines on the floor aligned with their table rows, "Hide simulator" gives the product the full width; no animation yet. Tailwind tokens from the UX draft; machine table with an expandable row per machine showing its timeline (state intervals, counter segments with verdicts and flags, uncertain readings greyed, summary line with duplicates received and added 0; PRD 9.1), job progress, ingest results with the latest parked events, read-only reconciliation list (no-session item first) with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
+Layout A (PRD 9.1): simulator column left, vertical API strip, product column right, machines on the floor aligned with their table rows, "Hide simulator" gives the product the full width; no animation yet. Tailwind tokens from the UX draft; machine table with an expandable row per machine showing its timeline (state intervals, counter segments with verdicts and flags, uncertain readings greyed, summary line with duplicates received and added 0; PRD 9.1), job progress, ingest results with the latest parked events, read-only reconciliation list (no-session item first) with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; a simple CSS flash on rows the server changed (the real motion is phase 10); below ~1100 px the simulator starts collapsed and the product takes the width; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 
@@ -182,7 +182,7 @@ No site in the URL: scenario picker + Start (creates a site, navigates to `/site
 
 ### 8.3 Simulator in the browser `[ ]`
 Gateways batch events and send once a second (PRD 10.1). Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; scenarios play faster than real time but every timestamp is real (PRD 10.1); demo machines registered with `max_parts_per_minute = null`.
-**Verify:** a 10-minute normal shift runs without console errors; each gateway sends at most one ingest request per second; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10, and cutter-01's expanded row explains it (40 counted, 40→2 reset +2, the replay's duplicates added 0).
+**Verify:** a 10-minute normal shift runs without console errors; each gateway sends at most one ingest request per second; the product column's numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10, and cutter-01's expanded row explains it (40 counted, 40→2 reset +2, the replay's duplicates added 0).
 **Result:**
 
 ---
@@ -191,7 +191,8 @@ Gateways batch events and send once a second (PRD 10.1). Normal shift (jobs crea
 
 ### 9.1 Railway `[ ]`
 Railway project from the GitHub repo + Railway Postgres; env vars; one always-on instance.
-**Verify:** public URL: start a run, the page updates live for 10 minutes; SSE survives the Railway proxy.
+Needs the owner's setup first: Railway account and project linked to the GitHub repo, with a Railway Postgres; the agent provides the Dockerfile, start command and the list of env vars.
+**Verify:** public URL: press Start, the page updates live for 10 minutes; SSE survives the Railway proxy.
 **Result:**
 
 ### 9.2 README and clean-copy check `[ ]`
@@ -215,16 +216,16 @@ Tooling to see and judge motion, built before the animation itself:
 **Result:**
 
 ### 10.2 Conveyor animation (Motion) `[ ]`
-The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; event chips leave the machine, stack in the gateway buffer, drop through the API strip; buffer drains in a burst on restore, duplicates grey; server-band cells flash on change. Respects `prefers-reduced-motion`.
+The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; packets leave the gateway and cross the API strip left to right into the product row they change; buffer drains in a burst on restore, duplicates grey; product rows flash on change. Respects `prefers-reduced-motion`.
 
 Draft motion rules, to revisit with the owner before starting (PRD 9.2): animate **one packet per gateway batch** (batches go out once a second) with a count ("×12"), duplicates as a grey "×20 dup" packet; heartbeats do not fly (the gateway's link light blinks); a rising counter ticks on the machine; while the link is cut packets pile up in the buffer, and on restore the buffer drains as a short burst; at most ~6 packets in flight, extra ones merge into a flying packet's count; server rows flash at most once per 2 s tick.
 
 Review rubric (the implementer checks every point on the contact sheets and videos from 10.1, iterates until all pass, then asks the user):
 1. **Causality is readable:** every token visibly travels from where it comes from to where it goes; nothing appears or vanishes without a source or destination.
 2. **Timing:** enters and exits 200–350 ms, travel 400–700 ms, cell flash ~600 ms; one easing family (springs with shared settings) everywhere.
-3. **Calm under load:** at most a handful of tokens move at once; bursts aggregate ("+12") instead of flooding; a busy normal shift is still readable.
+3. **Calm under load:** at most a handful of tokens move at once; bursts aggregate ("×12") instead of flooding; a busy normal shift is still readable.
 4. **No jank:** no layout shift of the table or panels while tokens move; no overlap or clipping; text stays legible.
-5. **Honest:** motion in the server band starts only when the server pushed a change (never from simulator state).
+5. **Honest:** motion in the product column starts only when the server pushed a change (never from simulator state).
 6. **Consistent with the UX drafts:** colours, type and spacing from `docs/ux/`.
 7. **Performance:** p95 frame time ≤ 20 ms and no long tasks over 50 ms during the 2-minute run on a laptop.
 8. **Responsive and accessible:** works at 1280 px and 390 px wide; with `prefers-reduced-motion` state changes show as fades or instant swaps, no travel.
