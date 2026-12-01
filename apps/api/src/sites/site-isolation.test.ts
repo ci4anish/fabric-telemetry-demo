@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { api, createTestApp, type TestApp } from '../test/app';
-import { counter, J100, OPERATORS, scan } from '../test/fixtures';
+import { counter, J100, OPERATORS, P7, scan, stockCmd } from '../test/fixtures';
 
 /**
  * Step 1.2: two sites created in parallel with the same business ids stay fully separate.
@@ -102,5 +102,36 @@ describe('site isolation (step 1.2)', () => {
       { site_id: a, operator_id: 'ivan' },
       { site_id: b, operator_id: 'petro' },
     ]);
+  });
+
+  it('keeps materials, lots, idempotency keys and stock movements apart for the same ids', async () => {
+    for (const site of [a, b]) {
+      const m = await http.post(`/v1/sites/${site}/materials`, {
+        materials: [{ material_id: 'S355', grade: 'S355JR', density_kg_per_m3: '7850' }],
+      });
+      expect(m.status).toBe(201);
+    }
+    // the same readable idempotency key and lot id on both sites, in parallel
+    const [ra, rb] = await Promise.all([
+      stockCmd(http, 'receive', 'receive-P-7', P7(a)),
+      stockCmd(http, 'receive', 'receive-P-7', P7(b, { thickness_mm: '8' })),
+    ]);
+    expect([ra.status, rb.status]).toEqual([201, 201]);
+    expect(ra.body.command_id).not.toBe(rb.body.command_id);
+    await stockCmd(http, 'reserve', 'reserve-P-7', { site_id: a, lot: 'P-7', job: 'J-100' });
+    const [la, lb] = await Promise.all([
+      http.get(`/v1/stock/lots/P-7?site=${a}`),
+      http.get(`/v1/stock/lots/P-7?site=${b}`),
+    ]);
+    expect(la.body.balance).toMatchObject({
+      reserved_pcs: 1,
+      available_pcs: 0,
+      on_hand_kg: '353.250',
+    });
+    expect(lb.body.balance).toMatchObject({
+      reserved_pcs: 0,
+      available_pcs: 1,
+      on_hand_kg: '282.600',
+    });
   });
 });
