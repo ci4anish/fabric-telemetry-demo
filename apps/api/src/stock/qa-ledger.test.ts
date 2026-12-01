@@ -165,3 +165,51 @@ describe('QA P2-11, P2-12: cut outputs', () => {
     ).toBe(201);
   });
 });
+
+describe('QA P2-11 follow-up: value never moves across currencies', () => {
+  let t: TestApp;
+  let http: ReturnType<typeof api>;
+  beforeAll(async () => {
+    t = await createTestApp('2026-03-02T10:00:00Z');
+    http = api(t);
+  });
+  afterAll(() => t.close());
+
+  it('a USD plate cut after a EUR cut: outputs carry USD value; the shared scrap bin gets mass only', async () => {
+    const site = await stockSite(http);
+    const body = (input_lot: string) => ({
+      site_id: site,
+      input_lot,
+      outputs: [
+        { kind: 'part_batch', job: 'J-100', qty_pcs: 40, part_area_mm2: '45000' },
+        { kind: 'part_batch', job: 'J-101', qty_pcs: 20, part_area_mm2: '50000' },
+        { kind: 'remnant', length_mm: '1500', width_mm: '800' },
+      ],
+      scrap_mass_kg: '39.250',
+    });
+    await stockCmd(http, 'receive', 'rcv-eur', P7(site));
+    expect((await stockCmd(http, 'transform', 'cut-eur', body('P-7'))).status).toBe(201);
+    await stockCmd(http, 'receive', 'rcv-usd', P7(site, { lot_id: 'P-8', currency: 'USD' }));
+    const cut = await stockCmd(http, 'transform', 'cut-usd', body('P-8'));
+    expect(cut.status).toBe(201);
+    const moves = cut.body.movements as { lot_id: string; d_value: string; currency: string }[];
+    for (const m of moves.filter((x) => x.lot_id !== 'SCRAP-S355')) expect(m.currency).toBe('USD');
+    expect(moves.find((x) => x.lot_id === 'SCRAP-S355')).toMatchObject({ d_value: '0.00' });
+  });
+
+  it('the write path refuses a command that would move value in two currencies', async () => {
+    const site = await stockSite(http);
+    await stockCmd(http, 'receive', 'rcv-eur', P7(site));
+    await stockCmd(http, 'receive', 'rcv-usd', P7(site, { lot_id: 'P-8', currency: 'USD' }));
+    const runner = t.app.get(StockCommandRunner);
+    await expect(
+      runner.run(site, 'fx-key', 'scrap', { probe: true }, 'test', async () => ({
+        lock: ['P-7', 'P-8'],
+        build: () => [
+          { type: 'scrap', lot_id: 'P-7', d_value: '-1.00' },
+          { type: 'scrap', lot_id: 'P-8', d_value: '1.00' },
+        ],
+      })),
+    ).rejects.toMatchObject({ response: { code: 'CURRENCY_MISMATCH' } });
+  });
+});

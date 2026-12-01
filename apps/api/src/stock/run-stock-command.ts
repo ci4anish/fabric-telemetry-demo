@@ -221,6 +221,18 @@ export class StockCommandRunner {
         const c = (l.parent_lot_id && currencies.get(l.parent_lot_id)) || inherited;
         if (c) currencies.set(l.lot_id, c);
       }
+      // One command moves value in one currency: e.g. a USD plate's scrap must not be booked into
+      // a scrap bin that holds EUR (one bin per material, SCRAP-<material>). Refused, never relabelled.
+      const valued = new Set(
+        drafts
+          .filter((d) => d.d_value !== undefined && !new Decimal(d.d_value).isZero())
+          .map((d) => currencies.get(d.lot_id) ?? p.currency ?? 'EUR'),
+      );
+      if (valued.size > 1)
+        throw unprocessable(
+          'CURRENCY_MISMATCH',
+          `the command would move value in ${[...valued].sort().join(' and ')}; lots of one material share a scrap bin, which holds one currency`,
+        );
       let rows: (typeof stockMovements.$inferSelect)[] = [];
       if (drafts.length > 0) {
         try {
