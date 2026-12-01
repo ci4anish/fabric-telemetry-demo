@@ -83,7 +83,7 @@ Release quarantined events after registration (copied into `telemetry_events` id
 ## Phase 3 — Timeline, counting, freshness (PRD 2, 3)
 
 ### 3.1 `buildTimeline` (pure) `[ ]`
-In `apps/api` (or `packages/shared` if the web needs it): state intervals, counter segments with verdicts (`baseline` / `reset` / `counted`) and flags (`gap`, `implausible`), ignoring `quality != good`, applying `production_confirmations` decisions by time range; clock-anomaly flags (PRD 1.3).
+In `apps/api` (or `packages/shared` if the web needs it): state intervals, counter segments with verdicts (`baseline` / `reset` / `counted`) and flags (`gap`, `implausible`), ignoring `quality != good`; clock-anomaly flags (PRD 1.3). Counted parts are never changed by people.
 **Verify:** unit tests, one per rule in PRD 2.7; the brief fixture's events in random order with duplicates, 200 times → always 42 and the same state intervals.
 **Result:**
 
@@ -111,9 +111,9 @@ Per site, per machine: current state (latest `state` by `observed_at`), freshnes
 **Verify:** auto-close test; two parallel opens on one machine never produce overlapping sessions; close sets server time.
 **Result:**
 
-### 4.3 Attribution and confirmations `[ ]`
-Parts per session / operation via `buildTimeline` over the session range; `session_boundary` flag (parts > 0); segments with parts and no session; "Needs confirmation" list computed at read time; `production_confirmations` (append-only, latest per range wins, several rows per `decision_id`).
-**Verify:** tests for: boundary segment credited to the later reading and flagged; parts without a session listed; a confirmation replaces the auto count; a gap across a session change split into two rows; a late reading splitting a confirmed range keeps the decision.
+### 4.3 Attribution and reconciliation list `[ ]`
+Counted parts per session / operation via `buildTimeline` over the session range; `session_boundary` flag (parts > 0); read-only reconciliation list computed at read time (last 24 h: `no_session`, `gap`, `implausible`, `session_boundary`), each item carrying what an operation confirmation would be prefilled with.
+**Verify:** tests for: boundary segment credited to the later reading and flagged; parts without a session listed and credited to no operation; a gap and an implausible increase listed with their counted parts unchanged; the list has no write endpoint.
 **Result:**
 
 ### 4.4 Progress `[ ]`
@@ -172,7 +172,7 @@ Snapshot on connect, then changes after commits of ingest, sessions, jobs and co
 ## Phase 8 — Frontend (ask the user before starting)
 
 ### 8.1 Steelview band `[ ]`
-Tailwind tokens from the UX draft; machine table, job progress, ingest results, needs-confirmation with Confirm / Correct; TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
+Tailwind tokens from the UX draft; machine table, job progress, ingest results, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 

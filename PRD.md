@@ -226,11 +226,8 @@ A **data gap** is a stretch between two consecutive counter readings where the *
 
 - **The increase across a gap is counted automatically.** Both readings are real and the counter is absolute, so the difference is a measured fact (a lower bound if a reset hid inside the gap). This is not "converting a gap into parts".
 - **Parts are never invented without readings.** No extrapolation from time, cycle time or last known state (e.g. "RUNNING when contact was lost, 35 min × 1 part/min = 35 parts"). This is how we read the brief's "never convert a gap in the data into finished parts".
-- **The gap is flagged, not silent.** The segment is marked `gap` and appears in the "Needs confirmation" list (see 2.5) with machine, range, readings before/after, auto-counted parts and status. The production lead sees the list; in a real deployment the operator is also asked to confirm at session close on the kiosk (no kiosk in this demo, see 4.3).
-- **A person confirms or corrects the count for the time range** between the two readings ("cutter-01 made 115 parts between 09:10 and 09:50"). The decision is final: it **replaces** the auto count of every segment inside that range. A late reading that later splits the range does not invalidate it, because the range endpoints are real readings that are never deleted.
-- If a gap spans a session change, the person enters a number per job (section 4).
-
-Decisions are stored in `production_confirmations` (append-only, the latest decision for a range wins; see 4.1 and 4.3). It keeps `auto_parts` next to `confirmed_parts` for audit: frequent mismatches on one machine point at a sensor or mapping problem.
+- **The gap is flagged, not silent.** The segment is marked `gap` and appears in the read-only **reconciliation list** (4.3) with machine, range, readings before/after and counted parts.
+- **The telemetry count is never corrected.** It stays an estimate (8.2). What a person knows (the real number in the bin) goes into an **operation confirmation** (8.2), which is the truth; the difference between counted and confirmed stays visible on every operation.
 
 ### 2.4 Decided: readings with `quality != good`
 
@@ -245,8 +242,7 @@ Decisions are stored in `production_confirmations` (append-only, the latest deci
 
 - `machines.max_parts_per_minute` (e.g. 10 for a cutter) sets the fastest rate the machine can physically produce.
 - An increase larger than `max_parts_per_minute × minutes between the two readings` is **counted, but flagged** `implausible`. Typical cause: a mapping bug reading the wrong register (32 → 40032 in 5 minutes).
-- It uses the same mechanism as data gaps: auto count, an entry in the confirmation list, a person's decision for the range via `production_confirmations`.
-- Gaps (2.3) and implausible increases share one **"Needs confirmation"** list, with a reason per entry: `gap` or `implausible`.
+- Like gaps, it only flags: the segment appears in the read-only reconciliation list (4.3) with reason `implausible`; the count itself is never corrected.
 - **Off in the demo.** `max_parts_per_minute` is nullable; `null` disables the check. Demo runs register their machines with `null`, because accelerated playback produces parts faster than any real machine (8 parts in 5 real seconds) and every reading would be flagged. The rule stays in the product and is covered by tests with the injected clock. The brief does not require it; one line in the README.
 
 ### 2.6 Decided: implementation and counter overflow
@@ -262,7 +258,6 @@ Decisions are stored in `production_confirmations` (append-only, the latest deci
 1. all events of the machine in the range, all signals, `ORDER BY observed_at, source_sequence`;
 2. the last `good` `parts_count` reading before `from` (counter baseline);
 3. the last `state` event before `from` (initial state);
-4. `production_confirmations` of the machine overlapping the range (latest decision per range wins).
 
 **Single pass** over the events:
 - Every event updates `maxHole` (longest silence in the observed timeline since the previous good reading) and `lastSeenAt`.
@@ -276,21 +271,19 @@ Decisions are stored in `production_confirmations` (append-only, the latest deci
 | `value < prev` (restart, manual reset, overflow) | `reset` | `value` |
 | `value >= prev` | `counted` | `value - prev` |
 
-  Flags, independent of the verdict, put the segment on the **"Needs confirmation"** list but do not change its parts:
+  Flags, independent of the verdict, put the segment on the read-only reconciliation list (4.3) but do not change its parts:
   - `gap`: `maxHole` > 30 s;
   - `implausible`: parts > `max_parts_per_minute × minutes between the readings`.
 - Then the reading becomes the previous good reading and `maxHole` resets.
 
-**Apply decisions:** for every range covered by a `production_confirmations` decision, the parts of all segments inside it are replaced by `confirmed_parts`, credited to the decision's `operation_id` (`null` = not production, e.g. setup or scrap).
-
-**Output:** `stateIntervals`, `segments` (with verdict, flags, parts), `partsCounted`, `needsConfirmation`.
+**Output:** `stateIntervals`, `segments` (with verdict, flags, parts), `partsCounted`, `flaggedSegments`.
 
 **Fixture expectation:** cutter-01 from 09:00 gives 0→8→16→24→32→40 (`counted`, 40) and 40→2 (`reset`, 2) = **42**; the 09:20 duplicate and the replay add nothing; state intervals are RUNNING 09:05–09:31, STOPPED 09:31–09:32, RUNNING from 09:32. Requires the simulator to send heartbeats (every 10 s), otherwise 5 minutes between counter readings would be flagged as gaps.
 
 **Tests:**
 - the fixture events in random order with duplicates, many times: always 42;
 - one test per rule: reset, ignored bad reading, gap counted and flagged, implausible counted and flagged, overflow as reset, repeated state value creates no new interval;
-- an adjustment replaces the auto count, and still applies after a late reading splits its range.
+- flagged segments (gap, implausible) keep their counted parts; a counted segment is never changed by a person.
 
 **Handed to section 4:** which job gets a segment that straddles a session boundary, and per-job numbers when a confirmation range spans a session change.
 
@@ -338,8 +331,7 @@ erDiagram
     operators ||--o{ sessions : "opens"
     machines ||--o{ telemetry_events : "emits"
     sessions }o..o{ telemetry_events : "time join, no FK"
-    machines ||--o{ production_confirmations : "about"
-    operations |o--o{ production_confirmations : "parts credited to"
+    operations ||--o{ operation_confirmations : "confirmed by people"
 
     jobs {
         text job_id PK "J-100"
@@ -388,35 +380,34 @@ erDiagram
         jsonb value
     }
 
-    production_confirmations {
+    operation_confirmations {
         bigint id PK
-        uuid decision_id "groups rows of one decision"
-        text machine_id FK
-        timestamptz range_from_at
-        timestamptz range_to_at
-        uuid operation_id FK "null = not production"
-        int confirmed_parts
-        int auto_parts "audit"
-        text reason "gap / implausible / no_session / session_boundary"
-        text decided_by
-        timestamptz decided_at "UTC"
+        uuid operation_id FK
+        int good_pcs "additive; negative row corrects"
+        int rejected_pcs
+        uuid session_id FK "optional"
+        text reason
+        text confirmed_by
+        timestamptz confirmed_at "UTC"
     }
 ```
 
 Notes:
 - `telemetry_events` and `machines` are shown with only the relevant columns (full definitions in 1.3 and 1.7).
 - **Events have no `session_id` and no FK to sessions.** The link is a **time join**: an event belongs to the session with the same `machine_id` whose `[opened_at, closed_at)` contains its `observed_at`. Computed at read time, like section 2. Events are immutable facts and can arrive before or long after the session; stamping a session id into them would mean editing them.
-- `sessions` is written twice: insert on open, set `closed_at` once on close. Wrong scans are corrected through `production_confirmations`, not by editing sessions.
+- `sessions` is written twice: insert on open, set `closed_at` once on close. Sessions are never edited: telemetry stays an estimate, and what really happened is recorded as an operation confirmation (8.2).
 
 ### 4.2 How parts reach an operation
 
 ```
-parts(operation) = Σ over sessions of the operation:
-                     buildTimeline(session.machine_id, session.opened_at, session.closed_at ?? now)
-                   with production_confirmations applied
+counted(operation)   = Σ over sessions of the operation:
+                         buildTimeline(session.machine_id, session.opened_at, session.closed_at ?? now)
+confirmed(operation) = Σ operation_confirmations.good_pcs        (8.2)
 ```
 
-The reconciliation list is also computed at read time: segments with parts that no session covers, plus flagged segments (gap, implausible, session boundary) that have no decision yet. There is no periodic comparison job.
+`counted` is the telemetry estimate, `confirmed` is the truth; both are shown on every operation, so a mismatch is visible.
+
+**The reconciliation list is read-only** and computed at read time: segments with parts that no session covers (`no_session`), plus flagged segments (`gap`, `implausible`, `session_boundary`). This is what the brief asks for ("goes to a reconciliation list, not to the most recent job"). Nobody writes to it and items have no "resolved" status: they are telemetry facts. The page shows the last 24 h, and next to each item how much has been confirmed so far for the related operation. Each item offers **"Confirm operation…"**, opening an operation confirmation prefilled with the operation (from the session; picked by the person for `no_session` items) and the counted parts; the person adjusts the number and saves. There is no periodic comparison job.
 
 ### 4.3 Decided
 
@@ -433,9 +424,9 @@ The reconciliation list is also computed at read time: segments with parts that 
   Overlap is still impossible at DB level: `EXCLUDE USING gist (machine_id WITH =, tstzrange(opened_at, closed_at) WITH &&)`.
 - **Scope: sessions are API-only in this demo** (`POST /v1/sessions`, `POST /v1/sessions/:id/close`), driven by the simulator and tests. No kiosk screen. README note: a real deployment needs a kiosk screen at each machine (badge + traveler scan, start/finish buttons, clear messages such as the auto-close notice above); it is left out of the demo because the brief requires only the live machine list as a React page.
 
-- **A counter segment that straddles a session boundary** goes to the session of its **later** reading and, if its parts > 0, is flagged `session_boundary` in the "Needs confirmation" list ("3 parts on the J-100/J-101 boundary, credited to J-101"). The counter is only seen at readings, so parts between the last reading before a boundary and the first one after cannot be placed on either side. The error is bounded by one reading interval (≤ 5 parts at 30 s readings and 10 parts/min). Usually the machine is stopped while the operator scans, so the increase is 0 and nothing is flagged. Splitting by time was rejected as invented precision.
+- **A counter segment that straddles a session boundary** goes to the session of its **later** reading and, if its parts > 0, is flagged `session_boundary` in the reconciliation list ("3 parts on the J-100/J-101 boundary, credited to J-101"). The counter is only seen at readings, so parts between the last reading before a boundary and the first one after cannot be placed on either side. The error is bounded by one reading interval (≤ 5 parts at 30 s readings and 10 parts/min). Usually the machine is stopped while the operator scans, so the increase is 0 and nothing is flagged. Splitting by time was rejected as invented precision.
 
-- **One table for all human decisions: `production_confirmations`.** Every decision is the same statement: "between T1 and T2 machine X made N parts for operation O". It covers gaps, implausible increases, session boundaries, parts without a session (`operation_id = null` means not production: setup, scrap) and a gap spanning a job change (several rows sharing one `decision_id`, e.g. 60 for J-100 and 52 for J-101). Append-only; the latest decision for a range wins. Two tables (count + attribution) were rejected: some decisions would have to be written to both and kept in sync.
+- **One human write: the operation confirmation (8.2).** Telemetry counts are never corrected; the reconciliation list is read-only and only prefills a confirmation. Rejected after review: a `production_confirmations` table that corrected telemetry counts by time range (range replacement, "latest decision wins", per-job split rows, Confirm / Correct write paths). The counter is not a confirmation (8.2), so correcting it created a second "truth" next to the confirmed one.
 
 - **Session timestamps are set by the server** when the API call arrives (`opened_at` on open, `closed_at` on close); clients never send a time. `closed_by` records who closed the session (the operator, the operator whose new scan auto-closed it, or a supervisor). The server and gateway clocks may differ by seconds (NTP); this only shifts session boundaries slightly and is a known limitation for the README.
 
@@ -729,7 +720,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
    - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3; tests only, never reached in a demo run);
    - job progress (confirmed vs estimate, 8.3);
    - ingest results (accepted / duplicate / quarantined / rejected);
-   - "Needs confirmation" list with Confirm / Correct, writing `production_confirmations` (2.3, 2.5, 4.3).
+   - read-only reconciliation list (4.2), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
    - A cell flashes briefly when the server changes it.
 - The age ("12 s ago") is ticked by the client every second; the server pushes changes and live ↔ stale transitions (3.3) within the brief's 5 s.
 - Not drawn yet, to build: machines in `NO DATA`, and a banner when the SSE connection itself drops ("Reconnecting… everything on this page may be stale").
@@ -779,7 +770,7 @@ Isolation instead of coordination: every simulation gets its own factory, so sim
 
 ### 11.0 Demo scope and UX — decided
 
-- In the UI: the machines page with simulator (section 9), including job progress and the "Needs confirmation" list.
+- In the UI: the machines page with simulator (section 9), including job progress, the read-only reconciliation list and the operation-confirmation form.
 - API only: sessions (no kiosk screen, 4.3), stock commands (no warehouse screens), job progress details.
 
 ### 11.0a Architecture

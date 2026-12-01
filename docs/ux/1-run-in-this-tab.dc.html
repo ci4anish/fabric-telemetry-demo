@@ -266,15 +266,14 @@ a{color:#1D5FD1}a:hover{color:#0F3F99}
 
         <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid #DDE1E6">
           <div style="display: flex; justify-content: space-between; align-items: baseline">
-            <span style="font-size: 14px; font-weight: 600">Needs confirmation</span>
+            <span style="font-size: 14px; font-weight: 600">Reconciliation · last 24 h</span>
             <span style="font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: #8A4300">1</span>
           </div>
           <div style="display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 8px; border: 1px solid #E5E8EC">
             <span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600">cutter-01 · 08:59:45–09:00:15 · session boundary</span>
-            <span style="font-size: 12px; line-height: 1.45">3 parts between two readings that straddle the start of J-100. Credited to J-100.</span>
+            <span style="font-size: 12px; line-height: 1.45">3 parts counted between two readings that straddle the start of J-100; counted for J-100. Confirmed so far for J-100 · op 10: 0 of 50.</span>
             <div style="display: flex; gap: 8px">
-              <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #1D5FD1; background: #1D5FD1; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Confirm</button>
-              <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Correct…</button>
+              <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Confirm operation…</button>
             </div>
           </div>
         </div>
@@ -349,8 +348,8 @@ class Component extends DCLogic {
       rowStyle: r.flash ? 'background: #EEF4FD' : 'background: #FFFFFF'
     });
     const rows = [
-      row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'since 09:05', work: 'J-100 · op 10 Cutting', workNote: 'Ivan · since 09:00', longSession: false, fresh: 'LIVE', seen: '1 s ago', parts: '24', partsNote: 'counted · 0 confirmed', incomplete: false, flash: true }),
-      row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'last known, since 08:41', work: 'J-101 · op 10 Cutting', workNote: 'Petro · since 08:40', longSession: false, fresh: 'STALE', seen: '09:08 · 12 min ago', parts: '40', partsNote: 'counted · 0 confirmed', incomplete: true, flash: false }),
+      row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'since 09:05', work: 'J-100 · op 10 Cutting', workNote: 'Ivan · since 09:00', longSession: false, fresh: 'LIVE', seen: '1 s ago', parts: '24', partsNote: 'counted by machines · 0 confirmed', incomplete: false, flash: true }),
+      row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'last known, since 08:41', work: 'J-101 · op 10 Cutting', workNote: 'Petro · since 08:40', longSession: false, fresh: 'STALE', seen: '09:08 · 12 min ago', parts: '40', partsNote: 'counted by machines · 0 confirmed', incomplete: true, flash: false }),
       row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', stateNote: 'since 08:50', work: 'J-100 · op 20 Welding', workNote: 'Olena · since 08:30', longSession: false, fresh: 'LIVE', seen: '4 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false }),
       row({ id: 'paint-01', type: 'Paint booth', state: 'UNAVAILABLE', stateNote: 'controller not answering since 09:12', work: 'No session', workNote: '', longSession: false, fresh: 'LIVE', seen: 'gateway 3 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false, flash: false })
     ];
