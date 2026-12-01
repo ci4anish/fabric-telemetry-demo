@@ -6,6 +6,7 @@ import { AppModule } from '../app.module';
 import { createAdapter } from '../http/adapter';
 import { CLOCK } from '../clock';
 import { LIVE_TICK_MS } from '../live/live.service';
+import { serveWeb } from '../static';
 
 export interface TestApp {
   app: NestFastifyApplication;
@@ -19,7 +20,7 @@ export interface TestApp {
  */
 export async function createTestApp(
   start: Date | string = '2026-03-02T08:00:00Z',
-  opts: { liveTickMs?: number } = {},
+  opts: { liveTickMs?: number; webDist?: string } = {},
 ): Promise<TestApp> {
   const clock = new FakeClock(start);
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -29,6 +30,7 @@ export async function createTestApp(
     .useValue(opts.liveTickMs ?? 0)
     .compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(createAdapter());
+  if (opts.webDist) await serveWeb(app, opts.webDist);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return { app, clock, close: () => app.close() };

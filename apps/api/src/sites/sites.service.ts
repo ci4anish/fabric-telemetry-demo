@@ -9,6 +9,8 @@ import { DB, type Db } from '../db/database.module';
 import { machines, sites } from '../db/schema';
 import { conflict, notFound, pgCode, UNIQUE_VIOLATION } from '../http/errors';
 
+const SITE_ID_ATTEMPTS = 5;
+
 type MachineInput = z.output<typeof machineRegistration>;
 
 const toSiteDto = (s: typeof sites.$inferSelect): SiteDto => ({
@@ -29,17 +31,28 @@ export class SitesService {
 
   /** A new, empty site; each simulation run and each test gets its own (PRD 10.3). */
   async createSite(req: CreateSiteRequest): Promise<SiteDto> {
-    const site_id = `run-${randomBytes(4).toString('hex')}`;
-    const [row] = await this.db
-      .insert(sites)
-      .values({
-        site_id,
-        name: req.name ?? `${req.scenario} ${site_id}`,
-        scenario: req.scenario,
-        created_at: this.clock.now(),
-      })
-      .returning();
-    return toSiteDto(row!);
+    // 64 random bits, and a fresh id on the (unlikely) collision instead of a 500 (QA P2-14)
+    for (let attempt = 1; ; attempt++) {
+      const site_id = this.newSiteId();
+      const [row] = await this.db
+        .insert(sites)
+        .values({
+          site_id,
+          name: req.name ?? `${req.scenario} ${site_id}`,
+          scenario: req.scenario,
+          created_at: this.clock.now(),
+        })
+        .onConflictDoNothing({ target: sites.site_id })
+        .returning();
+      if (row) return toSiteDto(row);
+      if (attempt >= SITE_ID_ATTEMPTS)
+        throw conflict('SITE_ID_COLLISION', `no free site id after ${attempt} attempts`);
+    }
+  }
+
+  /** `run-` and 16 hex characters; a method so a test can force a collision. */
+  newSiteId(): string {
+    return `run-${randomBytes(8).toString('hex')}`;
   }
 
   async getSite(siteId: string): Promise<SiteDto> {
