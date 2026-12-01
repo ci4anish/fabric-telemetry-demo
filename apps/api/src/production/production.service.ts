@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { MachineDto, MachineStatusDto, ReconciliationDto } from '@steelview/shared';
+import type {
+  JobProgressDto,
+  MachineDto,
+  MachineStatusDto,
+  ReconciliationDto,
+} from '@steelview/shared';
 import { CLOCK, type Clock } from '../clock';
+import { JobsService } from '../jobs/jobs.service';
 import { SessionsService, type SessionRow } from '../sessions/sessions.service';
 import { SitesService } from '../sites/sites.service';
 import {
@@ -12,6 +18,8 @@ import {
 } from '../telemetry/attribution';
 import { MachineStatusService } from '../telemetry/machine-status.service';
 import { TimelineService } from '../telemetry/timeline.service';
+import { ConfirmationsService } from './confirmations.service';
+import { jobProgress } from './progress';
 
 /** Ingest accepts observed_at up to 1 min ahead; windows ending "now" end here. */
 const AHEAD_MS = 60_000;
@@ -30,6 +38,8 @@ export class ProductionService {
     private readonly sessions: SessionsService,
     private readonly timelines: TimelineService,
     private readonly status: MachineStatusService,
+    private readonly jobs: JobsService,
+    private readonly confirmations: ConfirmationsService,
   ) {}
 
   private horizon(): Date {
@@ -83,13 +93,13 @@ export class ProductionService {
   /**
    * The read-only reconciliation list for the last 24 h (PRD 4.2): one buildTimeline per machine
    * over the window, the same attribution as the counts, no-session intervals first.
-   * `confirmed_so_far_pcs` is filled from operation confirmations (step 4.4).
+   * Each item with an operation shows how much has been confirmed for it so far.
    */
-  async reconciliation(
-    siteId: string,
-    confirmedByOperation?: Map<string, number>,
-  ): Promise<ReconciliationDto> {
-    const machines = await this.sites.listMachines(siteId);
+  async reconciliation(siteId: string): Promise<ReconciliationDto> {
+    const [machines, totals] = await Promise.all([
+      this.sites.listMachines(siteId),
+      this.confirmations.totals(siteId),
+    ]);
     const to = this.horizon();
     const from = new Date(this.clock.now().getTime() - RECONCILIATION_WINDOW_MS);
     const sessions = await this.sessions.overlapping(siteId, from, to);
@@ -109,9 +119,7 @@ export class ProductionService {
     );
     const items = sortReconciliation(lists.flat()).map((item) => {
       const op = item.session?.operation_id;
-      return op && confirmedByOperation
-        ? { ...item, confirmed_so_far_pcs: confirmedByOperation.get(op) ?? 0 }
-        : item;
+      return op ? { ...item, confirmed_so_far_pcs: totals.get(op)?.good ?? 0 } : item;
     });
     return { site_id: siteId, from: from.toISOString(), to: to.toISOString(), items };
   }
@@ -143,5 +151,44 @@ export class ProductionService {
         },
       };
     });
+  }
+
+  /**
+   * GET /v1/jobs/:id/progress (PRD 8.4): confirmed vs estimate, and per operation planned,
+   * confirmed, counted and "possibly incomplete" while a session's machine is not heard (PRD 4.4).
+   */
+  async jobProgress(siteId: string, jobId: string): Promise<JobProgressDto> {
+    const [job, totals, statuses] = await Promise.all([
+      this.jobs.get(siteId, jobId),
+      this.confirmations.totals(siteId),
+      this.status.forSite(siteId),
+    ]);
+    const operations = await Promise.all(
+      job.operations.map(async (op) => {
+        const { counted, sessions } = await this.countedForOperation(siteId, op.operation_id);
+        const stale = new Set<string>();
+        for (const s of sessions) {
+          const m = statuses.find((x) => x.machine_id === s.machine_id);
+          if (!m || m.freshness === 'LIVE') continue;
+          // the session still covers time we have not heard about
+          const lastSeen = m.last_seen_at ? Date.parse(m.last_seen_at) : -Infinity;
+          if (s.closed_at === null || s.closed_at.getTime() > lastSeen) stale.add(s.machine_id);
+        }
+        const confirmed = totals.get(op.operation_id) ?? { good: 0, rejected: 0 };
+        return {
+          operation_id: op.operation_id,
+          op_no: op.op_no,
+          name: op.name,
+          planned_qty_pcs: op.planned_qty_pcs,
+          planned_effort_min: op.planned_effort_min,
+          confirmed_good_pcs: confirmed.good,
+          confirmed_rejected_pcs: confirmed.rejected,
+          counted_pcs: counted,
+          possibly_incomplete: stale.size > 0,
+          stale_machines: [...stale].sort(),
+        };
+      }),
+    );
+    return { site_id: siteId, job_id: jobId, ...jobProgress(operations), operations };
   }
 }

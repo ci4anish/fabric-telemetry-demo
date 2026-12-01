@@ -249,3 +249,30 @@ export const sessions = pgTable(
     ),
   ],
 );
+
+/**
+ * What a person confirmed for an operation (PRD 8.2): additive and insert-only; a mistake is
+ * corrected by a negative row. The only human write of the demo.
+ */
+export const operationConfirmations = pgTable(
+  'operation_confirmations',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    site_id: text('site_id').notNull(),
+    operation_id: uuid('operation_id').notNull(),
+    good_pcs: integer('good_pcs').notNull(),
+    rejected_pcs: integer('rejected_pcs').notNull().default(0),
+    session_id: uuid('session_id').references(() => sessions.session_id),
+    reason: text('reason'),
+    confirmed_by: text('confirmed_by').notNull(),
+    confirmed_at: utc('confirmed_at').notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.site_id, t.operation_id],
+      foreignColumns: [operations.site_id, operations.operation_id],
+    }),
+    index('operation_confirmations_operation_idx').on(t.site_id, t.operation_id),
+    check('operation_confirmations_not_empty', sql`${t.good_pcs} <> 0 OR ${t.rejected_pcs} <> 0`),
+  ],
+);

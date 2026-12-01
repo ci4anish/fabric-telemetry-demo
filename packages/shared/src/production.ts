@@ -1,3 +1,6 @@
+import { z } from 'zod';
+import { businessId, siteId } from './ids';
+
 /** Wire shapes for attribution, reconciliation and progress (PRD 4, 8). */
 
 export interface SessionRefDto {
@@ -59,4 +62,63 @@ export interface MachineSessionDto extends SessionRefDto {
   parts_counted: number;
   /** The machine is not LIVE, so the count may still grow when data arrives (PRD 4.4). */
   possibly_incomplete: boolean;
+}
+
+/** POST /v1/operation-confirmations: additive; a negative row corrects a mistake (PRD 8.2). */
+export const confirmOperationRequest = z
+  .strictObject({
+    site_id: siteId,
+    operation_id: z.uuid(),
+    good_pcs: z.number().int().min(-100_000).max(100_000),
+    rejected_pcs: z.number().int().min(-100_000).max(100_000).default(0),
+    session_id: z.uuid().nullable().default(null),
+    reason: z.string().min(1).max(500).nullable().default(null),
+    confirmed_by: businessId,
+  })
+  .refine((c) => c.good_pcs !== 0 || c.rejected_pcs !== 0, {
+    message: 'nothing to confirm',
+    path: ['good_pcs'],
+  })
+  .refine((c) => (c.good_pcs >= 0 && c.rejected_pcs >= 0) || c.reason !== null, {
+    message: 'a correction (negative row) needs a reason',
+    path: ['reason'],
+  });
+export type ConfirmOperationRequest = z.input<typeof confirmOperationRequest>;
+
+export interface OperationConfirmationDto {
+  id: number;
+  site_id: string;
+  operation_id: string;
+  good_pcs: number;
+  rejected_pcs: number;
+  session_id: string | null;
+  reason: string | null;
+  confirmed_by: string;
+  confirmed_at: string;
+}
+
+export interface OperationProgressDto {
+  operation_id: string;
+  op_no: number;
+  name: string;
+  planned_qty_pcs: number;
+  planned_effort_min: number;
+  confirmed_good_pcs: number;
+  confirmed_rejected_pcs: number;
+  /** Telemetry estimate (sections 2 and 4); never final. */
+  counted_pcs: number;
+  /** A session of this operation is on a machine we currently do not hear (PRD 4.4). */
+  possibly_incomplete: boolean;
+  stale_machines: string[];
+}
+
+/** GET /v1/jobs/:id/progress. Percentages as decimal strings with one decimal ("11.4"). */
+export interface JobProgressDto {
+  site_id: string;
+  job_id: string;
+  /** Σ effort × min(1, confirmed / planned) / Σ effort. */
+  confirmed_pct: string;
+  /** Same with max(confirmed, counted) per operation; capped at 99 unless fully confirmed. */
+  estimate_pct: string;
+  operations: OperationProgressDto[];
 }

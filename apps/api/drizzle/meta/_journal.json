@@ -50,6 +50,20 @@
       "when": 1796146433014,
       "tag": "0006_sessions_exclude",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796146688243,
+      "tag": "0007_operation_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796146688906,
+      "tag": "0008_confirmations_insert_only",
+      "breakpoints": true
     }
   ]
 }
