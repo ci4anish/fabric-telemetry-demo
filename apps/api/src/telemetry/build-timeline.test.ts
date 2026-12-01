@@ -54,6 +54,7 @@ const ctx = (
   to: at(to),
   baseline: null,
   initialState: null,
+  lastBefore: null,
   ...extra,
 });
 
@@ -253,13 +254,52 @@ describe('buildTimeline (step 3.1, PRD 2.7)', () => {
     const baseline = count('08:55', 40);
     const initialState = state('08:30', 'RUNNING');
     const tl = buildTimeline(
-      ctx('09:00', '10:00', { baseline, initialState }),
+      ctx('09:00', '10:00', { baseline, initialState, lastBefore: beat('08:59:58') }),
       [beat('09:00:05'), count('09:00:10', 42)],
       config,
     );
     expect(tl.segments).toMatchObject([{ verdict: 'counted', parts: 2, flags: [] }]);
     expect(tl.segments[0]!.from!.event_id).toBe(baseline.event_id);
     expect(tl.stateIntervals).toEqual([{ state: 'RUNNING', from: at('09:00'), to: null }]);
+  });
+
+  it('query 4: a gap that began before the range is seen; heartbeats up to `from` are no gap', () => {
+    // last observation 08:59:00 (the baseline reading itself), silence, then heartbeats from 09:00:20
+    const baseline = count('08:59:00', 10);
+    const inRange = [
+      beat('09:00:20'),
+      beat('09:00:30'),
+      beat('09:00:40'),
+      beat('09:00:50'),
+      count('09:01:00', 15),
+    ];
+    const seeded = buildTimeline(
+      ctx('09:00', '10:00', { baseline, lastBefore: baseline }),
+      inRange,
+      config,
+    );
+    expect(seeded.segments).toMatchObject([
+      { verdict: 'counted', parts: 5, flags: ['gap'], max_hole_ms: 80_000 },
+    ]);
+    // the same history read from earlier gives the same verdict
+    const wider = buildTimeline(ctx('08:58', '10:00'), [baseline, ...inRange], config);
+    expect(wider.segments[1]).toMatchObject({ parts: 5, flags: ['gap'], max_hole_ms: 80_000 });
+    // without query 4 the silence would be measured from 09:00 only (20 s) and the gap missed
+    const unseeded = buildTimeline(ctx('09:00', '10:00', { baseline }), inRange, config);
+    expect(unseeded.segments[0]!.flags).toEqual([]);
+
+    // heartbeats ran until 08:59:55: 25 s of silence across `from` is not a gap
+    const steady = buildTimeline(
+      ctx('09:00', '10:00', { baseline: count('08:58:00', 10), lastBefore: beat('08:59:55') }),
+      [beat('09:00:05'), beat('09:00:15'), count('09:00:20', 12)],
+      config,
+    );
+    expect(steady.segments).toMatchObject([{ parts: 2, flags: [], max_hole_ms: 10_000 }]);
+  });
+
+  it('query 4 seeds lastSeenAt: a machine silent through the whole range was last seen before it', () => {
+    const tl = buildTimeline(ctx('09:00', '10:00', { lastBefore: beat('08:41:30') }), [], config);
+    expect(tl.lastSeenAt).toEqual(at('08:41:30'));
   });
 
   it('only events in [from, to) are read', () => {

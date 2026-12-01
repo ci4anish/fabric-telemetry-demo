@@ -40,6 +40,7 @@ describe('GET /v1/machines/:id/timeline (step 3.2)', () => {
         to: new Date(to),
         baseline: null,
         initialState: null,
+        lastBefore: null,
       },
       events,
       { gapThresholdMs: 30_000, maxPartsPerMinute: null },
@@ -70,6 +71,42 @@ describe('GET /v1/machines/:id/timeline (step 3.2)', () => {
     expect(tl.body.state_intervals).toEqual([
       { state: 'RUNNING', from: '2026-03-02T09:00:00.000Z', to: null },
     ]);
+  });
+
+  it('query 4 over stored events: a gap that started before `from` is flagged', async () => {
+    const site = await newSite(http);
+    await ingest(http, [
+      heartbeat(site, '2026-03-02T08:58:50Z', 1),
+      counter(site, '2026-03-02T08:59:00Z', 10, 2),
+      // silence 08:59:00 → 09:00:20 (80 s), across the range start at 09:00
+      heartbeat(site, '2026-03-02T09:00:20Z', 3),
+      heartbeat(site, '2026-03-02T09:00:30Z', 4),
+      heartbeat(site, '2026-03-02T09:00:40Z', 5),
+      heartbeat(site, '2026-03-02T09:00:50Z', 6),
+      counter(site, '2026-03-02T09:01:00Z', 15, 7),
+    ]);
+    const read = async (from: string) =>
+      (
+        await http.get(
+          `/v1/machines/cutter-01/timeline?site=${site}&from=${from}&to=2026-03-02T10:00:00Z`,
+        )
+      ).body;
+    const fromNine = await read('2026-03-02T09:00:00Z');
+    expect(fromNine.segments).toMatchObject([
+      { verdict: 'counted', parts: 5, flags: ['gap'], max_hole_ms: 80_000 },
+    ]);
+    expect(fromNine.flagged_segments).toHaveLength(1);
+    // the range start does not change the verdict
+    expect((await read('2026-03-02T08:00:00Z')).segments[1]).toMatchObject({
+      parts: 5,
+      flags: ['gap'],
+      max_hole_ms: 80_000,
+    });
+    // a range with no events reports the last observation before it
+    const silent = await http.get(
+      `/v1/machines/cutter-01/timeline?site=${site}&from=2026-03-02T09:30:00Z&to=2026-03-02T09:40:00Z`,
+    );
+    expect(silent.body).toMatchObject({ event_count: 0, last_seen_at: '2026-03-02T09:01:00.000Z' });
   });
 
   it('defaults to the last 24 h; 404 for an unknown machine; 400 for a bad range or a missing site', async () => {

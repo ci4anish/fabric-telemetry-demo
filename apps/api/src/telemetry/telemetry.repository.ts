@@ -31,6 +31,7 @@ export interface TimelineInputs {
   events: TimelineEvent[];
   baseline: TimelineEvent | null;
   initialState: TimelineEvent | null;
+  lastBefore: TimelineEvent | null;
 }
 
 /** Reads for the timeline; SQL only fetches ordered events, every rule lives in buildTimeline. */
@@ -38,7 +39,7 @@ export interface TimelineInputs {
 export class TelemetryRepository {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  /** The three queries of PRD 2.7, all on the (site, machine, [signal,] observed_at, source_sequence) indexes. */
+  /** The four queries of PRD 2.7, all on the (site, machine, [signal,] observed_at, source_sequence) indexes. */
   async timelineInputs(
     siteId: string,
     machineId: string,
@@ -49,7 +50,7 @@ export class TelemetryRepository {
       eq(telemetryEvents.site_id, siteId),
       eq(telemetryEvents.machine_id, machineId),
     );
-    const [events, baseline, initialState] = await Promise.all([
+    const [events, baseline, initialState, lastBefore] = await Promise.all([
       // 1. all events of the machine in [from, to), timeline order
       this.db
         .select(timelineColumns)
@@ -62,14 +63,17 @@ export class TelemetryRepository {
       this.lastBefore(siteId, machineId, 'parts_count', from),
       // 3. last (good) state before `from`: the initial state
       this.lastBefore(siteId, machineId, 'state', from),
+      // 4. last observation of any signal and quality before `from`: seeds lastSeenAt
+      this.lastBefore(siteId, machineId, null, from),
     ]);
-    return { events: events.map(toEvent), baseline, initialState };
+    return { events: events.map(toEvent), baseline, initialState, lastBefore };
   }
 
+  /** Latest event before `before`: of one signal and good quality, or (signal null) any event at all. */
   private async lastBefore(
     siteId: string,
     machineId: string,
-    signal: Signal,
+    signal: Signal | null,
     before: Date,
   ): Promise<TimelineEvent | null> {
     const [row] = await this.db
@@ -79,8 +83,8 @@ export class TelemetryRepository {
         and(
           eq(telemetryEvents.site_id, siteId),
           eq(telemetryEvents.machine_id, machineId),
-          eq(telemetryEvents.signal, signal),
-          eq(telemetryEvents.quality, 'good'),
+          signal === null ? undefined : eq(telemetryEvents.signal, signal),
+          signal === null ? undefined : eq(telemetryEvents.quality, 'good'),
           lt(telemetryEvents.observed_at, before),
         ),
       )
