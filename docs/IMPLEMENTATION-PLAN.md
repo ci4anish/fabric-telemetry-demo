@@ -70,6 +70,7 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 
 ### 2.2 `POST /v1/ingest` `[ ]`
 Per-event validation: envelope, then per-signal `value` shape (zod discriminated union, PRD 1.6); malformed, wrong value shape and `observed_at` > now + 1 min → rejected; in-batch duplicates removed by `event_id` before the insert; one `ingest_receipts` row per machine and status; unknown signal or unregistered machine → quarantined; `mapping_version` stored as plain text, never validated; batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
+Implementation notes: compute `payload_hash` over a canonical form (keys sorted, no whitespace), otherwise the same payload with another field order is a false `conflict`; look up the not-inserted events in one query (`WHERE event_id = ANY($1)`), not one by one.
 **Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); `parts_count = "abc"` and `-3` rejected, unknown `state` value rejected; the same event twice in one batch stored once with one `accepted` and one `duplicate`; receipts sum to the per-event statuses; one per quarantine reason (unknown signal, unknown machine); a replayed quarantined or rejected event creates no second `parked_events` row; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
 **Result:**
 
@@ -107,7 +108,8 @@ Per site, per machine: current state (latest `state` by `observed_at`), freshnes
 **Result:**
 
 ### 4.3 Attribution and reconciliation list `[ ]`
-Counted parts per session / operation via `buildTimeline` over the session range; `session_boundary` flag (parts > 0); read-only reconciliation list computed at read time (last 24 h: `no_session`, `gap`, `implausible`, `session_boundary`), each item carrying what an operation confirmation would be prefilled with.
+Counted parts per session / operation; `session_boundary` flag (parts > 0); read-only reconciliation list computed at read time (last 24 h: `no_session`, `gap`, `implausible`, `session_boundary`), each item carrying what an operation confirmation would be prefilled with.
+Implementation note: run `buildTimeline` once per machine over the window, then assign each segment to the session that contains the `observed_at` of its **later** reading (none → `no_session`). `counted(operation)` and the `no_session` items then come from the same attribution code and cannot disagree.
 **Verify:** tests for: boundary segment credited to the later reading and flagged; parts without a session listed and credited to no operation; a gap and an implausible increase listed with their counted parts unchanged; the list has no write endpoint.
 **Result:**
 
@@ -140,7 +142,8 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 **Result:**
 
 ### 6.2 Commands `[ ]`
-`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result); receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result);
+Implementation note: a retry with the same key while the first transaction is still open blocks on the unique index of `stock_commands` and, after the first commits, hits the uniqueness (or `ON CONFLICT DO NOTHING` returns no row). Catch that path and return the stored result, never a 500; if the first transaction rolled back, the retry simply proceeds. receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
 **Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); after the test suite no lot has a negative `available`.
 **Result:**
 
@@ -150,6 +153,7 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 
 ### 6.4 Cutting `[ ]`
 `transform` per PRD 7: validation, masses from geometry, independent scrap mass, ±1% reconciliation (difference into scrap), cost split (remnant at area value, jobs share the rest, largest remainder), lineage, outputs as new lots.
+Implementation note: derive output lot ids from the command (e.g. `J-100-B-<short command_id>`) so two parallel cuts can never try to create the same lot id; if a lot id is ever taken anyway, map the primary-key violation to a clear 409, not a 500.
 **Verify:** PRD 7.5 tests: mass reconciles within 1%; command's mass and value deltas sum to 0; shares 199.84 / 111.02 / 113.04; lineage and heat; repeat with the same key changes nothing; second cut → 409; scrap off by > 1% → 422.
 **Result:**
 

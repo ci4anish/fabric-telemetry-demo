@@ -4,7 +4,7 @@ Source: the Steelview take-home brief (PDF kept locally, not in the repo). Built
 
 ## 0. Fixed decisions
 
-- Project set **B**. Set C (job shop ERP) comes after.
+- Project set **B**, in this repository. Set C (AI-assisted job shop ERP) is a separate deliverable of the same take-home, built afterwards in its own repository; nothing of it belongs here.
 - Stack: **NestJS + React + PostgreSQL** (the employer's stack), TypeScript.
 - Global rules from the brief: decimal money (never float), explicit units, UTC timestamps.
 
@@ -22,7 +22,7 @@ Source: the Steelview take-home brief (PDF kept locally, not in the repo). Built
 
 | Status | Condition | Stored in | Gateway resends? |
 |---|---|---|---|
-| `accepted` | new, valid, known signal/machine/mapping | `telemetry_events` | no |
+| `accepted` | new, valid, known signal, registered machine | `telemetry_events` | no |
 | `duplicate` | `event_id` already stored with the same payload hash (see 1.4) | — | no |
 | `conflict` | `event_id` already stored with a different payload hash (see 1.4) | warning log only | no |
 | `quarantined` | valid envelope, but unknown `signal` or unregistered `machine_id` | `parked_events` (`kind = quarantined`) | no |
@@ -261,7 +261,7 @@ A **data gap** is a stretch between two consecutive counter readings where the *
 - one test per rule: reset, ignored bad reading, gap counted and flagged, implausible counted and flagged, overflow as reset, repeated state value creates no new interval;
 - flagged segments (gap, implausible) keep their counted parts; a counted segment is never changed by a person.
 
-**Handed to section 4:** which job gets a segment that straddles a session boundary, and per-job numbers when a confirmation range spans a session change.
+**Handed to section 4:** which job gets a segment that straddles a session boundary.
 
 ## 3. Staleness — status: agreed
 
