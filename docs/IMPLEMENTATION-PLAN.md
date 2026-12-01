@@ -88,10 +88,10 @@ The three queries of PRD 2.7; `GET /v1/machines/:id/timeline?from&to`.
 **Verify:** integration test with stored events returns the same result as the pure function.
 **Result:** 2026-12-01: `src/telemetry/timeline.test.ts` ingests the brief fixture (with the 09:20 reading twice) through `POST /v1/ingest`, reads `GET /v1/machines/cutter-01/timeline?site=…&from=09:00&to=10:10` and gets exactly `buildTimeline` over the same events (42 parts); another test checks queries 2 and 3 (baseline and initial state before `from`, a bad reading before `from` skipped). The response also carries the machine's all-time ingest receipts (for the "duplicates received, added 0" line of PRD 9.1). Defaults when `from`/`to` are omitted: the last 24 h ending at now + 1 min (ingest accepts `observed_at` up to 1 min ahead, so nothing stored falls outside). `site` is a required query parameter (PRD 10.3). Gap threshold = 3 × the machine's `heartbeat_interval_s`. Fixed on the way: heartbeat values (`null`) were written as SQL NULL; they are now stored as JSON `null` (regression test in the ingest suite).
 
-### 3.3 Machine status read model `[ ]`
+### 3.3 Machine status read model `[x]`
 Per site, per machine: current state (latest `state` by `observed_at`), freshness `LIVE` / `STALE` / `NO DATA`, `last_seen_at`, data-quality badge; `LATERAL` lookups on the `(machine_id, signal, observed_at, source_sequence)` index.
 **Verify:** with the test clock: registered machine without events → `NO DATA`; event at T → `LIVE` until T + 30 s, then `STALE`; replayed old events do not make it `LIVE`.
-**Result:**
+**Result:** 2026-12-01: `src/telemetry/machine-status.test.ts` with the fake clock: no events → `NO DATA` (no state shown); heartbeat at T → `LIVE` at T + 30 s, `STALE` at T + 30.001 s; a 200-event backlog of 35-minute-old heartbeats leaves the machine `STALE`, one fresh heartbeat makes it `LIVE`; current state is the latest good `state` by `observed_at` even when it arrived first, and `state_since` is the first report of that value (a repeated report does not move it); badge "suspect since" the first non-good reading after the last good one, cleared by the next good reading. One SQL statement per site with `LEFT JOIN LATERAL … ORDER BY observed_at DESC, source_sequence DESC LIMIT 1` on the `(site_id, machine_id, signal, observed_at, source_sequence)` index. Exposed as `GET /v1/sites/:site/machine-status` (the live stream reuses it in 7.1). Stale threshold = 3 × the machine's heartbeat interval (30 s for the demo's 10 s).
 
 ---
 
