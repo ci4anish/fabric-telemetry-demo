@@ -54,3 +54,36 @@ describe('QA regressions in the stock ledger', () => {
     expect(cmd.rows[0].n).toBe(0);
   });
 });
+
+describe('QA P1-4: per-job reservations never go negative', () => {
+  let t: TestApp;
+  let http: ReturnType<typeof api>;
+  beforeAll(async () => {
+    t = await createTestApp('2026-03-02T10:00:00Z');
+    http = api(t);
+  });
+  afterAll(() => t.close());
+
+  it('reserve J-100, release, reserve J-101, then reversing the first reserve is a 409; nobody can double-book', async () => {
+    const site = await stockSite(http);
+    await stockCmd(http, 'receive', 'rcv', P7(site));
+    const a = await stockCmd(http, 'reserve', 'res-a', { site_id: site, lot: 'P-7', job: 'J-100' });
+    await stockCmd(http, 'release', 'rel-a', { site_id: site, lot: 'P-7', job: 'J-100' });
+    expect(
+      (await stockCmd(http, 'reserve', 'res-b', { site_id: site, lot: 'P-7', job: 'J-101' }))
+        .status,
+    ).toBe(201);
+    const rev = await stockCmd(http, 'reverse', 'rev-a', {
+      site_id: site,
+      command_id: a.body.command_id,
+      reason: 'oops',
+    });
+    expect(rev.status).toBe(409);
+    expect(rev.body.violations).toMatchObject([
+      { lot_id: 'P-7', job_id: 'J-100', reserved_pcs: -1 },
+    ]);
+    const lot = (await http.get(`/v1/stock/lots/P-7?site=${site}`)).body;
+    expect(lot.reserved_by_job).toEqual({ 'J-101': 1 });
+    expect(lot.balance).toMatchObject({ reserved_pcs: 1, available_pcs: 0 });
+  });
+});

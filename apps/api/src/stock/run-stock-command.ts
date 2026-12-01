@@ -19,7 +19,14 @@ import {
   unprocessable,
   UNIQUE_VIOLATION,
 } from '../http/errors';
-import { applyDrafts, available, violations, type Balance, type MovementDraft } from './ledger';
+import {
+  applyDrafts,
+  available,
+  jobViolations,
+  violations,
+  type Balance,
+  type MovementDraft,
+} from './ledger';
 import { StockRepository } from './stock.repository';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -190,6 +197,16 @@ export class StockCommandRunner {
           `the command would break ${broken[0]!.rule} on lot ${broken[0]!.lot_id}`,
           {
             violations: broken.map((v) => ({ ...v, after: balanceDto(v.after) })),
+          },
+        );
+      }
+      const jobs = jobViolations(state.reservedByJob, drafts);
+      if (jobs.length > 0) {
+        throw conflict(
+          'INSUFFICIENT_STOCK',
+          `the command would leave job ${jobs[0]!.job_id} with ${jobs[0]!.reserved_pcs} reserved pcs on lot ${jobs[0]!.lot_id}`,
+          {
+            violations: jobs.map((v) => ({ ...v, rule: 'reserved_pcs per job >= 0' })),
           },
         );
       }

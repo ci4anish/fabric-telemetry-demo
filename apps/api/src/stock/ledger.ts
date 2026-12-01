@@ -121,3 +121,29 @@ export function violations(
   }
   return out;
 }
+
+/**
+ * Per-job reservations after the drafts: each job's reserved pieces on each lot must stay ≥ 0.
+ * Lot totals alone miss this: reserve for J-1, release, reserve for J-2, then reverse the first
+ * reserve leaves J-1 at −1 and J-2 at +1 with a total of 0, and a third job could book the plate
+ * again (QA P1-4).
+ */
+export function jobViolations(
+  reservedByJob: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  drafts: readonly MovementDraft[],
+): { lot_id: string; job_id: string; reserved_pcs: number }[] {
+  const after = new Map<string, number>();
+  for (const [lot, jobs] of reservedByJob)
+    for (const [job, n] of jobs) after.set(`${lot}\u0000${job}`, n);
+  for (const d of drafts) {
+    if (!d.job_id || !d.d_reserved_pcs) continue;
+    const k = `${d.lot_id}\u0000${d.job_id}`;
+    after.set(k, (after.get(k) ?? 0) + d.d_reserved_pcs);
+  }
+  return [...after]
+    .filter(([, n]) => n < 0)
+    .map(([k, n]) => {
+      const [lot_id, job_id] = k.split('\u0000') as [string, string];
+      return { lot_id, job_id, reserved_pcs: n };
+    });
+}
