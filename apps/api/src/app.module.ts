@@ -9,6 +9,7 @@ import { LiveModule } from './live/live.module';
 import { ProductionModule } from './production/production.module';
 import { SessionsModule } from './sessions/sessions.module';
 import { SitesModule } from './sites/sites.module';
+import { StockModule } from './stock/stock.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
     JobsModule,
     SessionsModule,
     ProductionModule,
+    StockModule,
   ],
   controllers: [HealthController],
 })

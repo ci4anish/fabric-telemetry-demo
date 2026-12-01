@@ -9,6 +9,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
@@ -274,5 +275,133 @@ export const operationConfirmations = pgTable(
     }),
     index('operation_confirmations_operation_idx').on(t.site_id, t.operation_id),
     check('operation_confirmations_not_empty', sql`${t.good_pcs} <> 0 OR ${t.rejected_pcs} <> 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Stock ledger (PRD 5): an append-only journal of movements; balances are sums over it.
+// Mass and money are numeric, strings in TypeScript, computed with decimal.js. Never float.
+// ---------------------------------------------------------------------------------------------
+
+export const materials = pgTable(
+  'materials',
+  {
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    material_id: text('material_id').notNull(),
+    grade: text('grade').notNull(),
+    density_kg_per_m3: numeric('density_kg_per_m3', { precision: 10, scale: 3 }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.material_id] }),
+    check('materials_density_check', sql`${t.density_kg_per_m3} > 0`),
+  ],
+);
+
+/** Every plate is its own lot (own heat number); cutting creates new lots that point at their parent. */
+export const lots = pgTable(
+  'lots',
+  {
+    site_id: text('site_id').notNull(),
+    lot_id: text('lot_id').notNull(),
+    kind: text('kind').notNull(),
+    material_id: text('material_id').notNull(),
+    heat_number: text('heat_number'),
+    parent_lot_id: text('parent_lot_id'),
+    thickness_mm: numeric('thickness_mm', { precision: 10, scale: 1 }),
+    length_mm: numeric('length_mm', { precision: 10, scale: 1 }),
+    width_mm: numeric('width_mm', { precision: 10, scale: 1 }),
+    job_id: text('job_id'),
+    created_at: utc('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.lot_id] }),
+    foreignKey({
+      columns: [t.site_id, t.material_id],
+      foreignColumns: [materials.site_id, materials.material_id],
+    }),
+    foreignKey({ columns: [t.site_id, t.parent_lot_id], foreignColumns: [t.site_id, t.lot_id] }),
+    foreignKey({ columns: [t.site_id, t.job_id], foreignColumns: [jobs.site_id, jobs.job_id] }),
+    check('lots_kind_check', sql`${t.kind} IN ('plate', 'remnant', 'part_batch', 'scrap')`),
+    check(
+      'lots_shape_check',
+      sql`CASE ${t.kind}
+            WHEN 'plate' THEN ${t.parent_lot_id} IS NULL AND ${t.thickness_mm} > 0 AND ${t.length_mm} > 0 AND ${t.width_mm} > 0
+            WHEN 'remnant' THEN ${t.parent_lot_id} IS NOT NULL AND ${t.thickness_mm} > 0 AND ${t.length_mm} > 0 AND ${t.width_mm} > 0
+            WHEN 'part_batch' THEN ${t.parent_lot_id} IS NOT NULL AND ${t.job_id} IS NOT NULL AND ${t.thickness_mm} > 0
+            ELSE true END`,
+    ),
+  ],
+);
+
+/** One business command, keyed by the client's idempotency key (PRD 5.2). */
+export const stockCommands = pgTable(
+  'stock_commands',
+  {
+    command_id: uuid('command_id').primaryKey().defaultRandom(),
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    idempotency_key: text('idempotency_key').notNull(),
+    type: text('type').notNull(),
+    /** Same key + different request → 422. */
+    request_hash: bytea('request_hash').notNull(),
+    /** The first response, returned on every retry; written in the command's own transaction. */
+    result: jsonb('result'),
+    status_code: integer('status_code'),
+    created_by: text('created_by').notNull(),
+    created_at: utc('created_at').notNull(),
+  },
+  (t) => [unique('stock_commands_idempotency_key').on(t.site_id, t.idempotency_key)],
+);
+
+export const STOCK_MOVEMENT_TYPES = [
+  'receive',
+  'reserve',
+  'release',
+  'issue',
+  'consume',
+  'transform',
+  'scrap',
+  'hold',
+  'release_hold',
+] as const;
+
+/** Insert-only journal; each row is a signed delta per balance bucket (PRD 5.1). */
+export const stockMovements = pgTable(
+  'stock_movements',
+  {
+    movement_id: bigint('movement_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    site_id: text('site_id').notNull(),
+    command_id: uuid('command_id')
+      .notNull()
+      .references(() => stockCommands.command_id),
+    type: text('type').notNull(),
+    lot_id: text('lot_id').notNull(),
+    job_id: text('job_id'),
+    d_on_hand_pcs: integer('d_on_hand_pcs').notNull().default(0),
+    d_reserved_pcs: integer('d_reserved_pcs').notNull().default(0),
+    d_held_pcs: integer('d_held_pcs').notNull().default(0),
+    d_on_hand_kg: numeric('d_on_hand_kg', { precision: 12, scale: 3 }).notNull().default('0'),
+    d_value: numeric('d_value', { precision: 14, scale: 2 }).notNull().default('0'),
+    currency: text('currency').notNull(),
+    /** Corrections only; each movement can be reversed at most once. */
+    reverses_movement_id: bigint('reverses_movement_id', { mode: 'number' }),
+    reason: text('reason'),
+    created_by: text('created_by').notNull(),
+    created_at: utc('created_at').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.site_id, t.lot_id], foreignColumns: [lots.site_id, lots.lot_id] }),
+    foreignKey({ columns: [t.site_id, t.job_id], foreignColumns: [jobs.site_id, jobs.job_id] }),
+    foreignKey({ columns: [t.reverses_movement_id], foreignColumns: [t.movement_id] }),
+    unique('stock_movements_reverses_key').on(t.reverses_movement_id),
+    index('stock_movements_lot_idx').on(t.site_id, t.lot_id),
+    index('stock_movements_command_idx').on(t.command_id),
+    check(
+      'stock_movements_type_check',
+      sql.raw(`type IN (${STOCK_MOVEMENT_TYPES.map((x) => `'${x}'`).join(', ')})`),
+    ),
   ],
 );

@@ -136,10 +136,10 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 
 ## Phase 6 — Stock ledger (PRD 5, 6, 7)
 
-### 6.1 Ledger schema `[ ]`
+### 6.1 Ledger schema `[x]`
 `materials`, `lots`, `stock_commands`, `stock_movements` (index `(lot_id)`); trigger `forbid_movement_changes`; `UNIQUE (reverses_movement_id)`. No balance table: balances are sums over the journal (PRD 5.2).
 **Verify:** UPDATE or DELETE on a movement fails; the derived balance of a lot equals the sum of its movements.
-**Result:**
+**Result:** 2026-12-01: `src/stock/ledger-schema.test.ts`: UPDATE and DELETE of a movement fail with the `forbid_movement_changes` trigger (TRUNCATE too); `StockRepository.balances()` for P-7 equals the SQL sums of its movements (1 pc, held 0 after a hold and a release, 353.250 kg, 423.90) and a lot without movements is all zero; a second reversal of the same movement hits `UNIQUE (reverses_movement_id)`; no balance table exists. Types per PRD 5.5: `numeric(12,3)` kg, `numeric(14,2)` money, `numeric(10,1)` mm, density `numeric(10,3)`; sums come back as strings. Every business id is keyed with its site (`materials`, `lots`, and the movement/lot/job FKs are `(site_id, id)`); `stock_commands` is unique on `(site_id, idempotency_key)` so two runs can use the same readable keys. Added for the database's own guard: CHECKs on lot kind and shape (a plate has dimensions and no parent, a part batch has a parent and a job) and on movement type. Pure ledger arithmetic (`src/stock/ledger.ts`: masses, rounding half-up, `applyDrafts`, `violations`) lives next to it for 6.2.
 
 ### 6.2 Commands `[ ]`
 `runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result) and the commands built on it: receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
