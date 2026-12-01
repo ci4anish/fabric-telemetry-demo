@@ -82,7 +82,8 @@ function StateBar({ tl, now }: { tl: TimelineDto; now: number }) {
               key={i.from}
               style={{ flex: `${ms} 1 0` }}
               className={cx(
-                'flex min-w-[3px] items-center overflow-hidden px-2 whitespace-nowrap',
+                // short states keep a readable minimum width; the full label is in the tooltip
+                'flex min-w-[7.5rem] items-center overflow-hidden px-2 text-ellipsis whitespace-nowrap',
                 STATE_BAR[i.state],
               )}
               title={`${i.state} ${clock(i.from)}–${i.to ? clock(i.to) : 'now'}`}

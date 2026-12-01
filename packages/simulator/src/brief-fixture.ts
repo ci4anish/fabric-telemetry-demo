@@ -70,8 +70,17 @@ export interface BriefStep {
   label: string;
   scriptMs: number;
   afterRealMs?: number;
+  /** Not before `ms` real milliseconds after the step labelled `after` ran, whatever the speed. */
+  holdReal?: { after: string; ms: number };
   run(ctx: BriefStepContext): unknown | Promise<unknown>;
 }
+
+/**
+ * The link stays down at least this long in real time, so the machine is visibly STALE for about
+ * 30 s (stale after 30 s of silence) even at ×60, where 35 script minutes take 35 s. Every
+ * timestamp stays real; only the restore waits.
+ */
+export const BRIEF_MIN_OUTAGE_MS = 60_000;
 
 /** Script time at which cutter-01's script is over (heartbeats resumed). */
 export const BRIEF_END_SCRIPT_MS = scriptMs('10:07:20');
@@ -84,10 +93,12 @@ export function briefFixtureSteps(): BriefStep[] {
     label: string,
     run: BriefStep['run'],
     afterRealMs?: number,
+    holdReal?: BriefStep['holdReal'],
   ): BriefStep => ({
     label,
     scriptMs: scriptMs(time),
     afterRealMs,
+    holdReal,
     run,
   });
   return [
@@ -127,10 +138,16 @@ export function briefFixtureSteps(): BriefStep[] {
     }),
     at('09:32', 'link cut', ({ gateway }) => gateway.cutLink(), 1000),
     at('09:40', 'during the outage', () => undefined),
-    at('10:07', 'link restored, replay from 09:00', ({ gateway: gw, start }) => {
-      gw.restoreLink();
-      gw.replaySince(start);
-    }),
+    at(
+      '10:07',
+      'link restored, replay from 09:00',
+      ({ gateway: gw, start }) => {
+        gw.restoreLink();
+        gw.replaySince(start);
+      },
+      undefined,
+      { after: 'link cut', ms: BRIEF_MIN_OUTAGE_MS },
+    ),
     at('10:07:20', 'heartbeats resumed', () => undefined),
   ];
 }
@@ -145,12 +162,15 @@ export function scheduleBriefFixture(o: BriefFixtureOptions): void {
   const end = new Date(start.getTime() + BRIEF_END_SCRIPT_MS);
   const ctx: BriefStepContext = { siteId, api, gateway, start };
   let previous = start.getTime();
+  const ranAt = new Map<string, number>();
   for (const step of briefFixtureSteps()) {
-    const at =
+    let at =
       step.afterRealMs !== undefined
         ? previous + step.afterRealMs
         : start.getTime() + step.scriptMs;
+    if (step.holdReal) at = Math.max(at, ranAt.get(step.holdReal.after)! + step.holdReal.ms);
     previous = at;
+    ranAt.set(step.label, at);
     s.at(new Date(at), async () => {
       await step.run(ctx);
       await o.onStep?.(step.label, new Date(at));

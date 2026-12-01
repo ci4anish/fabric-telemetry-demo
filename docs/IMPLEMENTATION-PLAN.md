@@ -189,16 +189,16 @@ Gateways batch events and send once a second (PRD 10.1). Normal shift (jobs crea
 
 ## Phase 9 — Deploy and hand-in (ask the user before starting)
 
-### 9.1 Railway `[ ]`
+### 9.1 Railway `[~]`
 Railway project from the GitHub repo + Railway Postgres; env vars; one always-on instance.
 Needs the owner's setup first: Railway account and project linked to the GitHub repo, with a Railway Postgres; the agent provides the Dockerfile, start command and the list of env vars.
 **Verify:** public URL: press Start, the page updates live for 10 minutes; SSE survives the Railway proxy.
-**Result:**
+**Result:** 2026-12-02, in progress: config as code in `railway.json` (Dockerfile builder, health check `GET /healthz`, which is 200 only when the database answers, timeout 120 s, one replica, no sleeping, restart on failure); migrations run on app start as before; the image's last stage (`runtime`) is what Railway builds; Railway's `PORT` overrides the image default. One variable on the app service: `DATABASE_URL = ${{Postgres.DATABASE_URL}}` (reference to the Railway Postgres). The owner links the repo in Railway; the 10-minute live check on the public domain follows when the domain arrives. Not verified: the `railway.json` keys against Railway's schema (docs.railway.com is not reachable from the agent sandbox); Railway validates the file on the first deploy. Before this step, three review fixes: below 768 px the simulator stacks above the product; timeline state segments keep a 7.5rem minimum with the full label in the tooltip; the browser brief keeps the link down at least 60 s of real time (STALE measured 32 s in Chromium; 5–7 STALE samples at 5 s in the headless test).
 
-### 9.2 README and clean-copy check `[ ]`
+### 9.2 README and clean-copy check `[x]`
 README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 11.2; the full backlog stays in the PRD). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
 **Verify:** both commands work from the unzipped copy on a machine without Node.
-**Result:**
+**Result:** 2026-12-02: `README.md` (~900 words: run, scenarios, how it works, the five PRD 11.2 topics, deploy, layout, and "after pulling new code run `docker compose build test`"). `git archive --format=zip` of the committed tree, unzipped into a fresh folder, images built from that folder and only Docker used: `docker compose run --rm test` → all suites green (128 tests), no container left; `docker compose up` → `/healthz` 200, the page served, a Start in Chromium updates live with rows aligned and no errors. The sandbox host has Node, but nothing outside Docker was used; npm inside the image build needed the sandbox's proxy CA (scratch-only Dockerfile copy, as since 0.3). The README's live-demo link is filled in with 9.1.
 
 ---
 
