@@ -135,17 +135,17 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 ## Phase 6 — Stock ledger (PRD 5, 6, 7)
 
 ### 6.1 Ledger schema `[ ]`
-`materials`, `lots`, `stock_commands`, `stock_movements`, `stock_balances`; triggers `apply_stock_movement` and `forbid_movement_changes`; CHECK constraints; `UNIQUE (reverses_movement_id)`.
-**Verify:** UPDATE or DELETE on a movement fails; inserting a movement updates the balance; a CHECK violation rolls the movement back.
+`materials`, `lots`, `stock_commands`, `stock_movements` (index `(lot_id)`); trigger `forbid_movement_changes`; `UNIQUE (reverses_movement_id)`. No balance table: balances are sums over the journal (PRD 5.2).
+**Verify:** UPDATE or DELETE on a movement fails; the derived balance of a lot equals the sum of its movements.
 **Result:**
 
 ### 6.2 Commands `[ ]`
-`runStockCommand` (idempotency, movements sorted by `lot_id`, stored result, `check_violation` → 409); receive (optionally on hold), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
-**Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); balance = sum of deltas for every lot after the test suite.
+`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result); receive (optionally on hold), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+**Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); after the test suite no lot has a negative `available`.
 **Result:**
 
 ### 6.3 Reservation fixture `[ ]`
-**Verify:** two parallel reservations of P-7 (separate connections, different keys) → one 201, one 409; `reserved_pcs = 1`; one `reserve` movement.
+**Verify:** two parallel reservations of P-7 (separate connections, different keys) → one 201, one 409; P-7's derived `reserved = 1`; one `reserve` movement.
 **Result:**
 
 ### 6.4 Cutting `[ ]`

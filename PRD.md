@@ -403,7 +403,7 @@ confirmed(operation) = Σ operation_confirmations.good_pcs        (8.2)
 
 ## 5. Stock ledger — status: agreed
 
-Stock is tracked per **lot**: every plate is its own lot (P-7) because it has its own heat number; a remnant and a part batch produced by cutting are new lots that point at their parent. The ledger is an append-only journal of movements; balances are a projection of it, updated in the same transaction, because reservations need a current row to lock and check (section 6). Telemetry counts (section 2) are reports and are computed at read time; stock balances drive decisions and must be enforced at write time.
+Stock is tracked per **lot**: every plate is its own lot (P-7) because it has its own heat number; a remnant and a part batch produced by cutting are new lots that point at their parent. The ledger is an append-only journal of movements and **balances are fully derived from it** (`SUM` of the movements), exactly as the brief says: "balances are derived from it and nothing is ever edited in place". There is no balance table. Decisions that need a consistent balance (reserve, issue, cut) lock the lot rows first and then sum (5.2).
 
 ### 5.1 Data model
 
@@ -411,7 +411,6 @@ Stock is tracked per **lot**: every plate is its own lot (P-7) because it has it
 erDiagram
     materials ||--o{ lots : "grade of"
     lots ||--o{ lots : "parent of (lineage)"
-    lots ||--|| stock_balances : "current balance"
     lots ||--o{ stock_movements : "moved by"
     stock_commands ||--o{ stock_movements : "groups"
     jobs |o--o{ stock_movements : "for job"
@@ -465,15 +464,6 @@ erDiagram
         timestamptz created_at "UTC"
     }
 
-    stock_balances {
-        text lot_id PK
-        int on_hand_pcs
-        int reserved_pcs
-        int held_pcs
-        numeric on_hand_kg
-        numeric value "money"
-        text currency
-    }
 
     jobs {
         text job_id PK "J-100"
@@ -481,9 +471,9 @@ erDiagram
 ```
 
 Notes:
-- **Every movement stores its effect as signed deltas** per balance bucket (`d_on_hand_pcs`, `d_reserved_pcs`, …). The balance is `SUM` of the deltas, which gives a simple invariant check (`stock_balances` row = sum of its movements), and a correction is the same row with negated deltas plus `reverses_movement_id`.
-- `stock_movements` is insert-only; `stock_balances` is updated in the same transaction as each movement (see 5.2).
-- `stock_balances` has CHECK constraints: `on_hand_pcs >= 0`, `reserved_pcs >= 0`, `held_pcs >= 0`, `reserved_pcs + held_pcs <= on_hand_pcs`. `available = on_hand − reserved − held` is computed, not stored.
+- **Every movement stores its effect as signed deltas** per balance bucket (`d_on_hand_pcs`, `d_reserved_pcs`, …). The balance of a lot is the `SUM` of its deltas; a correction is the same row with negated deltas plus `reverses_movement_id`.
+- `stock_movements` is insert-only (5.2). Index `(lot_id)` makes the per-lot sums cheap.
+- `available = on_hand − reserved − held` is computed from the sums, never stored. Invariants (`on_hand ≥ 0`, `reserved + held ≤ on_hand`) are checked in `runStockCommand` before inserting.
 - `stock_commands` holds the idempotency key of one business command; one command can create several movements (a cutting transform creates one per output lot).
 - Lineage: `parent_lot_id` + inherited `heat_number` lead from any part batch back to its plate and heat.
 - `jobs` is the same table as in 4.1.
@@ -498,21 +488,33 @@ Example, plate P-7 (3000 × 1500 × 10 mm, S355, 7850 kg/m³ → 0.045 m³ → 3
 
 ### 5.2 Decided: write path
 
-| Layer | Does | Why there |
-|---|---|---|
-| Trigger `apply_stock_movement` (AFTER INSERT on `stock_movements`) | adds the movement's deltas to `stock_balances` (upsert, so a new lot gets its row) | a movement can never be written without updating the balance; no business logic inside |
-| Trigger `forbid_movement_changes` (BEFORE UPDATE/DELETE on `stock_movements`) | raises an error | the journal is truly append-only; needed anyway, since the demo app connects as the table owner, so `REVOKE` would not apply |
-| CHECK constraints on `stock_balances` | `on_hand_pcs >= 0`, `reserved_pcs >= 0`, `held_pcs >= 0`, `reserved_pcs + held_pcs <= on_hand_pcs` | last line of defence, even against manual SQL |
-| Helper `runStockCommand(key, type, request, buildMovements)` (TypeScript) | one transaction: idempotency via `stock_commands` (retry with the same key returns the stored `result`; same key + different `request_hash` → 422); inserts the movements **sorted by `lot_id`**; stores the result; maps `check_violation` → `409 INSUFFICIENT_STOCK` | shared by all seven commands so none of them can forget a step; each command only describes which deltas to write |
+Every stock change goes through one TypeScript helper, `runStockCommand(key, type, request, buildMovements)`, in one transaction:
 
-- The application **never updates `stock_balances` itself**; the trigger does, otherwise deltas would apply twice.
-- Inserting movements sorted by `lot_id` makes the trigger lock balance rows in a fixed order, so two concurrent multi-lot commands (cutting) cannot deadlock.
-- Test: for every lot, the `stock_balances` row equals the `SUM` of its movement deltas.
+```
+1. INSERT stock_commands (idempotency_key, request_hash, …)
+     already there, same request_hash → return the stored result, do nothing
+     already there, different request  → 422
+2. SELECT … FROM lots WHERE lot_id IN (lots the command touches) ORDER BY lot_id FOR UPDATE
+     lock the lots in a fixed order (new output lots are inserted here)
+3. SELECT lot_id, SUM(d_on_hand_pcs), SUM(d_reserved_pcs), SUM(d_held_pcs), SUM(d_on_hand_kg), SUM(d_value)
+     FROM stock_movements WHERE lot_id IN (…) GROUP BY lot_id
+     the current balances, derived from the journal
+4. buildMovements(balances) → deltas; check in TypeScript that for every lot
+     on_hand ≥ 0 and reserved + held ≤ on_hand after the deltas, else 409 INSUFFICIENT_STOCK
+5. INSERT stock_movements; store the result in stock_commands
+```
+
+- **The lock is taken before the read.** A concurrent command on the same lot waits at step 2; when it continues, its step-3 query runs after the first transaction committed (READ COMMITTED: each statement sees what was committed before it started), so it sees the new movements. Read-then-write is safe because a stale read is impossible.
+- **Fixed lock order** (`ORDER BY lot_id`): two concurrent multi-lot commands (cutting) cannot deadlock.
+- **Trigger `forbid_movement_changes`** (BEFORE UPDATE/DELETE on `stock_movements`) raises an error: the journal is truly append-only. Needed because the demo app connects as the table owner, so `REVOKE` would not apply.
+- `runStockCommand` is the only write path; each command only describes which deltas to write.
+- Test: after the whole stock test suite, no lot has a negative `available`.
 - Commands are API-only in the demo (no warehouse UI), called by tests and the simulator, like sessions.
+- Rejected after review: a `stock_balances` table kept by an `AFTER INSERT` trigger with CHECK constraints (and the variant updating that table from `runStockCommand`). The brief says balances are derived and nothing is edited in place, yet that row is edited in place; it also needed an upsert and a "balance = sum" invariant test. Cost of the choice: no database CHECK as a last line of defence; the invariant lives in `runStockCommand`, the only write path.
 
 ### 5.3 Decided: issue, consume, transform (minimal)
 
-The fixture uses only reserve and cutting, so `issue` and `consume` are kept minimal. The three "taking" movements must not all reduce `on_hand` of the same plate, otherwise cutting an issued plate would fail the `on_hand >= 0` check.
+The fixture uses only reserve and cutting, so `issue` and `consume` are kept minimal. The three "taking" movements must not all reduce `on_hand` of the same plate, otherwise cutting an issued plate would fail the `on_hand ≥ 0` check.
 
 | Movement | Meaning | Deltas |
 |---|---|---|
@@ -525,13 +527,13 @@ No location tracking. README improvement, out of scope: `issue` as a real move w
 ### 5.4 Decided: `held` via `hold` / `release_hold` movements
 
 Held stock is on hand and not reserved, but must not be used: a plate delivered without its mill certificate, a damaged plate waiting for inspection, a part batch stopped by quality control.
-- Two movement types beyond the brief's list: `hold` (d_held +qty) and `release_hold` (d_held −qty), both with a `reason`. They go through `runStockCommand` and the same trigger, so the journal shows who held what, when and why.
+- Two movement types beyond the brief's list: `hold` (d_held +qty) and `release_hold` (d_held −qty), both with a `reason`. They go through `runStockCommand`, so the journal shows who held what, when and why.
 - `receive` can put material straight on hold: a plate without a certificate is received with on_hand +1 and held +1 (available 0) until `release_hold`.
 - A lot status field was rejected: it would be edited in place, with no history.
 
 ### 5.5 Decided: units and numeric types
 
-- **Every lot and movement carries two quantities:** pieces (`_pcs`, integer) and mass (`_kg`). Availability, reservations and the CHECK constraints work on pieces; cost and the cutting mass reconciliation (section 7) work on kg.
+- **Every lot and movement carries two quantities:** pieces (`_pcs`, integer) and mass (`_kg`). Availability, reservations and the invariant checks work on pieces; cost and the cutting mass reconciliation (section 7) work on kg.
 - **Scrap is a lot too** (`kind = scrap`, e.g. "S355 scrap bin"): 0 pcs, N kg. Steel scrap is sold for recycling, so it has value finance needs to see, and every movement needs a `lot_id`.
 - **The unit is in the column and API field name:** `mass_kg`, `thickness_mm`, `on_hand_pcs`, `value` + `currency`. Each column has one fixed unit visible from its name. A separate `unit` field exists only in telemetry, where the unit comes from outside and can vary. API example: `"mass_kg": "353.250"`.
 - **Types (never float):**
@@ -559,7 +561,7 @@ A wrong movement is never edited or deleted; it is reversed by new movements wit
 
 - **A whole command is reversed, never a single movement.** A `reverse` command (with its own idempotency key and a `reason`) creates negated movements for **all** movements of the original command in one transaction. Reversing one movement of a cutting transform would break the mass balance.
 - **Each movement can be reversed at most once:** `UNIQUE (reverses_movement_id)`. A mistaken reversal is fixed by entering the right movement again, not by reversing the reversal.
-- **A reversal that would break an invariant fails with 409** through the same CHECK constraints: e.g. reversing the receipt of a plate that is already reserved (release it first), or reversing a cut whose remnant was already used elsewhere (the cut can no longer be undone; fix the consequences with separate movements).
+- **A reversal that would break an invariant fails with 409** through the same check in `runStockCommand`: e.g. reversing the receipt of a plate that is already reserved (release it first), or reversing a cut whose remnant was already used elsewhere (the cut can no longer be undone; fix the consequences with separate movements).
 - Lots created by a reversed command stay in `lots` with a zero balance; the journal refers to them.
 
 ## 6. Safe reservation — status: agreed
@@ -567,10 +569,10 @@ A wrong movement is never edited or deleted; it is reversed by new movements wit
 ### 6.1 Decided
 
 - **Reservation is by a specific lot** (`POST /v1/stock/reserve { "lot": "P-7", "job": "J-100" }`); the person or the nesting software has already chosen the plate. This covers the fixture ("two parallel reservation requests for plate P-7").
-- Mechanism (from 5.2): the `reserve` movement's trigger runs `UPDATE stock_balances SET reserved_pcs = reserved_pcs + 1` and locks the balance row. A second concurrent transaction waits on that lock; after the first commits, Postgres re-reads the row, the second's update gives `reserved 2 > on_hand 1`, the CHECK fails, the whole transaction rolls back and the API returns `409 INSUFFICIENT_STOCK`. One success, one explicit error.
-- Why this cannot double-book: the change is always **relative** (`+ 1` on the current committed value, applied after waiting for the lock) and the invariant is a CHECK in the database. The bug it prevents is read-then-write (`SELECT available` then `SET reserved = 1`), where both transactions read "free" and both succeed (lost update).
-- **Test = the brief's fixture:** two parallel reservation requests for P-7 (plain `Promise.all`, separate DB connections, different idempotency keys) → exactly one `201` and one `409`; afterwards `reserved_pcs = 1`, exactly one `reserve` movement, balance = sum of deltas.
-- Known weakness, kept on purpose: a plain `Promise.all` does not guarantee the two transactions overlap, so the test could also pass against a read-then-write implementation. Stronger options, not done: a test-only `pg_sleep` after the row is locked so the second request always arrives while the first holds the lock; many rounds; checking that the test fails against a deliberately broken version.
+- Mechanism (from 5.2): both requests lock lot P-7 with `SELECT … FOR UPDATE`. The second waits; once the first commits, the second sums the journal, sees `reserved 1 = on_hand 1`, so `available = 0`, and returns `409 INSUFFICIENT_STOCK` without writing anything. One success, one explicit error.
+- Why this cannot double-book: the lock is taken **before** the balance is read, so the second request can only read the state after the first one committed. The bug it prevents is read-then-write without a lock, where both transactions read "free" and both insert a reservation.
+- **Test = the brief's fixture:** two parallel reservation requests for P-7 (plain `Promise.all`, separate DB connections, different idempotency keys) → exactly one `201` and one `409`; afterwards P-7's derived `reserved = 1` and exactly one `reserve` movement.
+- Known weakness, kept on purpose: a plain `Promise.all` does not guarantee the two transactions overlap, so the test could also pass against a read-then-write implementation. Stronger options, not done: a test-only `pg_sleep` after the lot is locked so the second request always arrives while the first holds the lock; many rounds; checking that the test fails against a deliberately broken version.
 
 README improvement, out of scope: **reserve "any compatible plate"** (grade, thickness, minimum size) with `SELECT … FOR UPDATE SKIP LOCKED`, so concurrent requests take different plates instead of all picking the first one and the loser getting a false "insufficient stock"; only when a single compatible plate is left does the second request get 409.
 
@@ -599,7 +601,7 @@ Idempotency-Key: …
 
 ### 7.2 Validation (422 unless stated)
 
-- Input lot is a `plate` or `remnant` with `on_hand_pcs = 1` and `held_pcs = 0` (held → 409, already consumed → 409 via the CHECK).
+- Input lot is a `plate` or `remnant` with `on_hand_pcs = 1` and `held_pcs = 0` (held → 409, already consumed → 409; both from the derived balance after the lock).
 - Every part batch references an existing job; at most one remnant; remnant dimensions fit inside the input.
 - **Mass reconciliation:** `|input_kg − (parts_kg + remnant_kg + scrap_kg)| ≤ 1% of input_kg`, otherwise 422 with the difference. The difference within tolerance is added to the scrap movement, so the sum of mass deltas of the command is exactly 0.
 
@@ -618,7 +620,7 @@ Example P-7: 3000 × 1500 × 10 mm, S355 (7850 kg/m³), 4 500 000 mm², 353.250 
 
 - New lots get `parent_lot_id = P-7` and inherit `heat_number`, so any part batch or remnant leads back to its plate and heat.
 - Outputs inherit the input's material and thickness.
-- **Exactly once:** a retry with the same key returns the stored result; a second cut with a new key fails with 409 because P-7 has `on_hand_pcs = 0`; the value shares sum exactly to the plate's value (7.4).
+- **Exactly once:** a retry with the same key returns the stored result; a second cut with a new key fails with 409 because P-7's derived `on_hand` is 0; the value shares sum exactly to the plate's value (7.4).
 
 ### 7.4 Cost split: by area, the remnant at raw-material value, scrap paid by the jobs
 
@@ -746,7 +748,7 @@ Browser (React + Vite)
 NestJS on Fastify: IngestModule · TelemetryModule (buildTimeline) · SessionsModule · StockModule ·
                    JobsModule · SitesModule (registry) · LiveModule (SSE stream per site + 2 s ticker)
   │ Drizzle
-PostgreSQL 16 (btree_gist for session EXCLUDE, stock triggers, CHECK constraints)
+PostgreSQL 16 (btree_gist for session EXCLUDE, append-only trigger on stock movements)
 ```
 
 - **Exactly one backend instance:** SSE fan-out is in-process (RxJS) and there is one ticker. README: several instances would need Postgres `LISTEN/NOTIFY`.

@@ -22,7 +22,7 @@ A take-home for a full-stack role (Lumina, "Steelview": an operating system for 
 - Money and mass: `numeric` in Postgres, strings over the wire, `decimal.js` in code. Never `number`, never float.
 - Every measurement has an explicit unit in its name (`mass_kg`, `thickness_mm`, `on_hand_pcs`); all timestamps UTC.
 - `telemetry_events` and `stock_movements` are insert-only. Corrections are new rows.
-- Invariants live in the database (unique indexes, `EXCLUDE`, `CHECK`, triggers), not only in code.
+- Invariants live in the database where they can (unique and partial unique indexes, `EXCLUDE`, the append-only trigger). Stock availability is the exception: balances are derived, so `runStockCommand` locks the lots and checks it in code (PRD 5.2).
 - The backend has no simulation mode. The simulator, tests and real gateways use only the public APIs.
 - Times come from the injected `Clock`, so tests control time.
 - Secrets only in git-ignored `.env` files.
