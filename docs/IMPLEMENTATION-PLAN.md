@@ -161,10 +161,10 @@ Implementation note: derive output lot ids from the command (e.g. `J-100-B-<shor
 
 ## Phase 7 — Live stream (PRD 3.3, 9.1)
 
-### 7.1 SSE per site `[ ]`
+### 7.1 SSE per site `[x]`
 Snapshot on connect, then one 2 s ticker per site with connected clients: recompute the site's rows (machines with state and freshness, job progress, ingest counters and parked events, reconciliation list), diff against the last sent state, push only changed rows (PRD 3.3). Writers do not notify anything.
 **Verify:** integration test with an SSE client: a change arrives within 5 s of an ingest; 20 ingest batches within one tick cause one recomputation and one push; with the test clock moved 31 s, a `STALE` transition is pushed without any new event; a site with no connected client is not recomputed.
-**Result:**
+**Result:** 2026-12-01: `apps/api/src/live/live.test.ts` over real HTTP with an SSE client: a new client gets a `snapshot` with every row (`machine:<id>`, `job:<id>`, `ingest`, `reconciliation`); with the real 2 s ticker a change arrives within 5 s of an ingest (three rounds); 20 ingest batches cause no recomputation or push by themselves, then one tick → one recomputation, one `changes` event carrying only `machine:cutter-01` and `ingest`; a tick with nothing new sends only a `heartbeat`; the clock moved 31 s → the `STALE` transition is pushed with no new event; an unwatched site is never recomputed and a site whose last client left stops being recomputed; two clients of one site share one recomputation; another site's changes never reach them; unknown site → 404. Also checked by hand with `curl -N` against the built api. Design: one interval registered through `@nestjs/schedule`'s `SchedulerRegistry` (`LIVE_TICK_MS`, default 2000; tests set 0 and call `tick()`); per site an RxJS subject, a client count and the last pushed rows (as JSON, compared per row); snapshot and ticks are serialised per site, so a client never receives an older row after a newer one; a site whose recomputation is still running is skipped by the next tick. Writers notify nothing. Deviation found while testing: the reconciliation list's window bounds move with the clock, which would make that row "change" every tick; the live row carries the items and `window_hours: 24` instead of `from`/`to` (the REST endpoint keeps them). The 0.6 heartbeat spike is replaced by this service.
 
 ---
 
