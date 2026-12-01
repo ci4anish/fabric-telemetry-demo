@@ -57,6 +57,8 @@ interface SimJobOp {
   planned_qty_pcs: number;
   planned_effort_min: number;
   status: 'waiting' | 'in_progress' | 'done';
+  /** Good pieces confirmed for this operation: all the next operation receives (QA P2-17). */
+  good_pcs?: number;
 }
 interface SimJob {
   job_id: string;
@@ -561,21 +563,22 @@ export class Simulation {
       if (w.phase === 'finishing' && now - w.phaseAt >= HANDOVER_MS) {
         // the last reading went out before the session closes, so it is credited to this session
         await this.api.closeSession(w.session_id!, w.operator.operator_id);
-        const rejected = this.random() < 0.6 ? 0 : 1 + Math.floor(this.random() * 2);
-        const produced = m.kind === 'cutter' ? w.made : w.op.planned_qty_pcs;
+        const draw = this.random() < 0.6 ? 0 : 1 + Math.floor(this.random() * 2);
+        // a cutter confirms what it cut; a later operation works only the good parts it received
+        const produced = m.kind === 'cutter' ? w.made : receivedPcs(w.job, w.op);
+        const { good_pcs, rejected_pcs } = splitConfirmation(produced, draw);
         await this.api.confirm({
           site_id: this.siteId,
           operation_id: w.op.operation_id,
-          good_pcs: Math.max(1, produced - rejected),
-          rejected_pcs: Math.min(rejected, produced - 1),
+          good_pcs,
+          rejected_pcs,
           session_id: w.session_id,
           confirmed_by: w.operator.operator_id,
         });
+        w.op.good_pcs = good_pcs;
         w.op.status = 'done';
         m.work = null;
-        this.log(
-          `${w.operator.name} confirms ${w.job.job_id} · ${w.op.op_no}: ${Math.max(1, produced - rejected)} good`,
-        );
+        this.log(`${w.operator.name} confirms ${w.job.job_id} · ${w.op.op_no}: ${good_pcs} good`);
       }
     } catch (err) {
       this.fail(m.machine_id, err);
@@ -595,6 +598,27 @@ export class Simulation {
     w.phase = 'finishing';
     w.phaseAt = now;
   }
+}
+
+/**
+ * Pieces an operation receives: the previous operation's confirmed good pieces, or the planned
+ * quantity for the first one (QA P2-17).
+ */
+export function receivedPcs(
+  job: { ops: readonly { op_no: number; planned_qty_pcs: number; good_pcs?: number }[] },
+  op: { op_no: number; planned_qty_pcs: number },
+): number {
+  const before = job.ops.filter((o) => o.op_no < op.op_no).sort((a, b) => b.op_no - a.op_no)[0];
+  return before ? (before.good_pcs ?? 0) : op.planned_qty_pcs;
+}
+
+/** good + rejected = produced, at least one good piece, at most `draw` rejected. */
+export function splitConfirmation(
+  produced: number,
+  draw: number,
+): { good_pcs: number; rejected_pcs: number } {
+  const rejected_pcs = Math.max(0, Math.min(draw, produced - 1));
+  return { good_pcs: produced - rejected_pcs, rejected_pcs };
 }
 
 /** Clock offset to the server (half the round trip), so observed_at and session times share a clock. */

@@ -97,6 +97,15 @@ describe('Simulation over the real API (step 8.3)', () => {
       (j) => j.operations.find((o) => o.op_no === 30)!.confirmed_good_pcs > 0,
     );
     expect(painted.length).toBeGreaterThanOrEqual(1);
+    // QA P2-17: each operation works only the previous operation's good parts
+    for (const j of jobs) {
+      const ops = [...j.operations].sort((a, b) => a.op_no - b.op_no);
+      for (let i = 1; i < ops.length; i++) {
+        const done = ops[i]!.confirmed_good_pcs + ops[i]!.confirmed_rejected_pcs;
+        if (done > 0)
+          expect(done, `${j.job_id} op ${ops[i]!.op_no}`).toBe(ops[i - 1]!.confirmed_good_pcs);
+      }
+    }
 
     // parts were made inside sessions only: no no-session parts, no boundary straddles, no gaps
     const rec = rows.get('reconciliation') as { items: { kind: string }[] };
