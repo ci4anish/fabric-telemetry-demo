@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SitesService } from './sites/sites.service';
-import { IMMUTABLE, REVALIDATE } from './static';
+import { IMMUTABLE, REVALIDATE, cacheHeaders } from './static';
 import { api, createTestApp, type TestApp } from './test/app';
 
 describe('QA P2-14, P2-15: site ids and content types', () => {
@@ -91,5 +91,16 @@ describe('QA P2-16: static files', () => {
       expect(res.statusCode, url).toBe(404);
       expect(res.headers['content-type'], url).toMatch(/json/);
     }
+  });
+});
+
+describe('cache headers work with either @fastify/static setHeaders target', () => {
+  it('sets cache-control on a raw response (v8) and on a Fastify reply (v10)', () => {
+    const raw: Record<string, string> = {};
+    cacheHeaders({ setHeader: (k: string, v: string) => (raw[k] = v) }, '/w/assets/a-1.js');
+    expect(raw['cache-control']).toBe(IMMUTABLE);
+    const reply: Record<string, string> = {};
+    cacheHeaders({ header: (k: string, v: string) => (reply[k] = v) }, '/w/index.html');
+    expect(reply['cache-control']).toBe(REVALIDATE);
   });
 });
