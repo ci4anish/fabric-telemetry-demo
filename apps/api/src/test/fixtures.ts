@@ -191,3 +191,31 @@ export const scan = (
   op_no: number,
   operator_id: string,
 ) => http.post('/v1/sessions', { site_id, machine_id, job_id, op_no, operator_id });
+
+/** Stock helpers: a command with an Idempotency-Key, and a site with S355 and J-100/J-101. */
+export const stockCmd = (http: Http, path: string, key: string, body: Record<string, unknown>) =>
+  http.post(`/v1/stock/${path}`, body, { 'idempotency-key': key });
+
+export const P7 = (site_id: string, overrides: Record<string, unknown> = {}) => ({
+  site_id,
+  lot_id: 'P-7',
+  material_id: 'S355',
+  heat_number: 'H-2026-0412',
+  thickness_mm: '10',
+  length_mm: '3000',
+  width_mm: '1500',
+  price_per_kg: '1.2000',
+  currency: 'EUR',
+  on_hold: false,
+  hold_reason: null,
+  ...overrides,
+});
+
+export async function stockSite(http: Http): Promise<string> {
+  const site = await shopSite(http);
+  const res = await http.post(`/v1/sites/${site}/materials`, {
+    materials: [{ material_id: 'S355', grade: 'S355JR', density_kg_per_m3: '7850' }],
+  });
+  if (res.status !== 201) throw new Error(`materials: ${res.status} ${JSON.stringify(res.body)}`);
+  return site;
+}
