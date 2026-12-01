@@ -271,7 +271,11 @@ Staleness answers "how fresh is our knowledge of the machine", not "what is the 
 
 ### 3.3 Mechanism — decided
 
-- Stale starts when nothing arrives, so no request notices it. A server ticker (every ~2 s) re-evaluates machine status and pushes live ↔ stale transitions over SSE, meeting the brief's "updates within 5 s".
+- **One push mechanism: a 2 s ticker.** Every 2 s, for each site with connected SSE clients, the server recomputes that site's rows (machines with state and freshness, job progress, ingest counters and parked events, reconciliation list), compares them with what it last sent and pushes only the rows that changed. Latency ≤ 2 s, within the brief's 5 s.
+- Stale starts when nothing arrives, so no request could notice it; the ticker covers it with the same comparison.
+- Cost does not depend on the event rate: ten batches in 2 s or one cost one recomputation. Writers (ingest, sessions, confirmations) notify nobody; the ticker sees the changes in the database. Changes arrive grouped in one pulse every 2 s instead of a constant flicker.
+- Possible optimisation, not needed now: skip sites with no new events since the last tick.
+- Rejected after review: pushing after every ingest commit **plus** the ticker. At demo speed that is a full session recomputation (`buildTimeline` from the session start) for every batch, several times a second per machine, two code paths that must agree, and every writer having to remember to notify.
 - The client ticks the "35 min ago" age itself every second.
 - `Clock` is injected; the fixture test sets `now = 09:40` → cutter-01 stale, last seen 09:32; after fresh heartbeats with `now = 10:07:20` → live.
 
@@ -687,7 +691,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
    - ingest results (accepted / duplicate / quarantined / rejected) with the latest parked events as one list (1.5);
    - read-only reconciliation list (4.2), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
    - A cell flashes briefly when the server changes it.
-- The age ("12 s ago") is ticked by the client every second; the server pushes changes and live ↔ stale transitions (3.3) within the brief's 5 s.
+- The age ("12 s ago") is ticked by the client every second; the server pushes changed rows every 2 s from one ticker (3.3), within the brief's 5 s.
 - Not drawn yet, to build: machines in `NO DATA`, and a banner when the SSE connection itself drops ("Reconnecting… everything on this page may be stale").
 
 ### 9.2 Animation
@@ -752,7 +756,7 @@ PostgreSQL 16 (btree_gist for session EXCLUDE, append-only trigger on stock move
 ```
 
 - **Exactly one backend instance:** SSE fan-out is in-process (RxJS) and there is one ticker. README: several instances would need Postgres `LISTEN/NOTIFY`.
-- After an ingest commit the server knows which machines changed, recomputes their rows (compute on read) and pushes them; a new SSE client gets a snapshot, then changes only.
+- Push = one 2 s ticker per site with connected clients: recompute rows, diff against the last sent state, push changes (3.3). A new SSE client gets a full snapshot, then changes only.
 - `Clock` is injected everywhere so tests control time.
 - `packages/simulator` is plain TypeScript that runs in the browser and in Node: the same scenario scripts drive the demo and the fixture tests (with a fake clock).
 

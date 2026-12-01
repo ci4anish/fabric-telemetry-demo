@@ -158,8 +158,8 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 ## Phase 7 — Live stream (PRD 3.3, 9.1)
 
 ### 7.1 SSE per site `[ ]`
-Snapshot on connect, then changes after commits of ingest, sessions, jobs and confirmations (machine rows, job progress, ingest counters, needs-confirmation list); 2 s ticker pushes `LIVE` ↔ `STALE` transitions.
-**Verify:** integration test with an SSE client: a change arrives within 5 s of an ingest; with the test clock moved 31 s, a `STALE` transition is pushed without any new event.
+Snapshot on connect, then one 2 s ticker per site with connected clients: recompute the site's rows (machines with state and freshness, job progress, ingest counters and parked events, reconciliation list), diff against the last sent state, push only changed rows (PRD 3.3). Writers do not notify anything.
+**Verify:** integration test with an SSE client: a change arrives within 5 s of an ingest; 20 ingest batches within one tick cause one recomputation and one push; with the test clock moved 31 s, a `STALE` transition is pushed without any new event; a site with no connected client is not recomputed.
 **Result:**
 
 ---
