@@ -63,10 +63,10 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 
 ## Phase 2 — Ingest (PRD 1)
 
-### 2.1 Event store schema `[ ]`
+### 2.1 Event store schema `[x]`
 `telemetry_events` (PK `event_id`, both timeline indexes), `ingest_receipts`, `parked_events` (`kind` quarantined / rejected, `UNIQUE (event_id) WHERE event_id IS NOT NULL`). zod envelope schema in `packages/shared`.
 **Verify:** migration applies; schema matches PRD 1.3–1.7.
-**Result:**
+**Result:** 2026-12-01: migrations `0002_event_store` and `0003_insert_only_event_tables` apply; `src/ingest/schema.test.ts` checks the columns of all three tables against PRD 1.3–1.5, the PK on `event_id`, both timeline indexes, the partial unique index on `parked_events.event_id`, no foreign keys on `parked_events`, and that UPDATE/DELETE of a real row fails. Envelope schema in `packages/shared/src/ingest.ts` (`schema_version` 1, strict object). Deviations, all from PRD 10.3 or the stricter reading: both timeline indexes lead with `site_id` (ids are per site) and `(site_id, machine_id)` references `machines`; `parked_events` gets a nullable `site_id` (as written in the event, no FK) so the per-site page can list them; CHECK constraints on `signal`, `quality`, receipt `status` and parked `kind`; the insert-only rule of CLAUDE.md is enforced by a trigger on all three tables, like the stock journal's.
 
 ### 2.2 `POST /v1/ingest` `[ ]`
 Per-event validation: envelope, then per-signal `value` shape (zod discriminated union, PRD 1.6); malformed, wrong value shape and `observed_at` > now + 1 min → rejected; in-batch duplicates removed by `event_id` before the insert; one `ingest_receipts` row per machine and status; unknown signal or unregistered machine → quarantined; `mapping_version` stored as plain text, never validated; batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
