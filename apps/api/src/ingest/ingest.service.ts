@@ -49,7 +49,7 @@ export class IngestService {
     const toInsert = [...firstCopies.values()].sort((a, b) =>
       a.envelope.event_id < b.envelope.event_id ? -1 : 1,
     );
-    const parked = classified.filter(
+    const parkedAll = classified.filter(
       (c): c is Extract<Classified, { kind: 'parked' }> => c.kind === 'parked',
     );
 
@@ -121,6 +121,31 @@ export class IngestService {
       };
       for (const c of toInsert) results[c.index] = judge(c, true);
       for (const c of laterCopies) results[c.index] = judge(c, false);
+
+      // An id that is already stored is a conflict whatever is wrong with this copy (QA P2-6): a
+      // resend with a bad value or an unknown machine must not park a second version of it.
+      const parkedIds = [...new Set(parkedAll.flatMap((p) => (p.eventId ? [p.eventId] : [])))];
+      const known = new Set<string>();
+      if (parkedIds.length > 0) {
+        const rows = await tx
+          .select({ event_id: telemetryEvents.event_id })
+          .from(telemetryEvents)
+          .where(inArray(telemetryEvents.event_id, parkedIds));
+        for (const r of rows) known.add(r.event_id);
+      }
+      const parked = parkedAll.filter((p) => !(p.eventId && known.has(p.eventId)));
+      for (const p of parkedAll) {
+        if (!p.eventId || !known.has(p.eventId)) continue;
+        this.logger.warn(
+          `conflict: event_id ${p.eventId} is stored; a copy that would be ${p.parkedKind} (${p.reason}) was not parked`,
+        );
+        results[p.index] = {
+          index: p.index,
+          event_id: p.eventId,
+          status: 'conflict',
+          reason: 'payload_differs_from_stored_event',
+        };
+      }
 
       if (parked.length > 0) {
         // A replayed quarantined or rejected event hits the partial unique index and adds no row.
