@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import {
+  siteId,
   createSiteRequest,
   registerMachinesRequest,
   type CreateSiteRequest,
@@ -21,7 +22,9 @@ export class SitesController {
   }
 
   @Get(':site')
-  async get(@Param('site') site: string): Promise<SiteDto & { machines: MachineDto[] }> {
+  async get(
+    @Param('site', new ZodPipe(siteId)) site: string,
+  ): Promise<SiteDto & { machines: MachineDto[] }> {
     const dto = await this.sites.getSite(site);
     return { ...dto, machines: await this.sites.listMachines(site) };
   }
@@ -29,14 +32,16 @@ export class SitesController {
   @Post(':site/machines')
   @HttpCode(201)
   async registerMachines(
-    @Param('site') site: string,
+    @Param('site', new ZodPipe(siteId)) site: string,
     @Body(new ZodPipe(registerMachinesRequest)) body: z.output<typeof registerMachinesRequest>,
   ): Promise<{ machines: MachineDto[] }> {
     return { machines: await this.sites.registerMachines(site, body.machines) };
   }
 
   @Get(':site/machines')
-  async listMachines(@Param('site') site: string): Promise<{ machines: MachineDto[] }> {
+  async listMachines(
+    @Param('site', new ZodPipe(siteId)) site: string,
+  ): Promise<{ machines: MachineDto[] }> {
     return { machines: await this.sites.listMachines(site) };
   }
 }

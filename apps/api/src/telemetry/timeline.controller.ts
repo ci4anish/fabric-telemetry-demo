@@ -1,5 +1,5 @@
 import { BadRequestException, Controller, Get, Param, Query } from '@nestjs/common';
-import { timelineQuerySchema, type TimelineDto } from '@steelview/shared';
+import { businessId, timelineQuerySchema, type TimelineDto } from '@steelview/shared';
 import type { z } from 'zod';
 import { ZodPipe } from '../http/zod.pipe';
 import { TimelineService } from './timeline.service';
@@ -11,7 +11,7 @@ export class TimelineController {
   /** GET /v1/machines/:id/timeline?site=…&from=…&to=… (range [from, to)). */
   @Get(':id/timeline')
   timeline(
-    @Param('id') machineId: string,
+    @Param('id', new ZodPipe(businessId)) machineId: string,
     @Query(new ZodPipe(timelineQuerySchema)) q: z.output<typeof timelineQuerySchema>,
   ): Promise<TimelineDto> {
     if (q.from && q.to && Date.parse(q.from) >= Date.parse(q.to)) {

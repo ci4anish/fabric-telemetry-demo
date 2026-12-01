@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Res } from '@nestjs/common';
 import {
+  siteId,
   closeSessionRequest,
   openSessionRequest,
   registerOperatorsRequest,
@@ -19,7 +20,7 @@ export class SessionsController {
   @Post('sites/:site/operators')
   @HttpCode(201)
   async registerOperators(
-    @Param('site') site: string,
+    @Param('site', new ZodPipe(siteId)) site: string,
     @Body(new ZodPipe(registerOperatorsRequest)) body: z.output<typeof registerOperatorsRequest>,
   ) {
     return { operators: await this.sessions.registerOperators(site, body.operators) };

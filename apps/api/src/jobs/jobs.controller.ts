@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { createJobRequest, siteQuerySchema, type JobDto } from '@steelview/shared';
+import { businessId, createJobRequest, siteQuerySchema, type JobDto } from '@steelview/shared';
 import type { z } from 'zod';
 import { ZodPipe } from '../http/zod.pipe';
 import { JobsService } from './jobs.service';
@@ -18,7 +18,7 @@ export class JobsController {
 
   @Get(':id')
   get(
-    @Param('id') id: string,
+    @Param('id', new ZodPipe(businessId)) id: string,
     @Query(new ZodPipe(siteQuerySchema)) q: z.output<typeof siteQuerySchema>,
   ): Promise<JobDto> {
     return this.jobs.get(q.site, id);

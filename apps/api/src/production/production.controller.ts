@@ -1,3 +1,5 @@
+import { siteId } from '@steelview/shared';
+import { ZodPipe } from '../http/zod.pipe';
 import { Controller, Get, Param } from '@nestjs/common';
 import type { MachineStatusDto, ReconciliationDto } from '@steelview/shared';
 import { ProductionService } from './production.service';
@@ -8,13 +10,15 @@ export class ProductionController {
 
   /** The live machine list as REST (the same rows the SSE stream pushes). */
   @Get('machine-status')
-  async machines(@Param('site') site: string): Promise<{ machines: MachineStatusDto[] }> {
+  async machines(
+    @Param('site', new ZodPipe(siteId)) site: string,
+  ): Promise<{ machines: MachineStatusDto[] }> {
     return { machines: await this.production.machineRows(site) };
   }
 
   /** Read-only: there is deliberately no write endpoint for the list (PRD 4.2). */
   @Get('reconciliation')
-  reconciliation(@Param('site') site: string): Promise<ReconciliationDto> {
+  reconciliation(@Param('site', new ZodPipe(siteId)) site: string): Promise<ReconciliationDto> {
     return this.production.reconciliation(site);
   }
 }

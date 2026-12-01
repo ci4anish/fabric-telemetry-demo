@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
+  businessId,
   confirmOperationRequest,
   siteQuerySchema,
   type JobProgressDto,
@@ -19,7 +20,7 @@ export class ProgressController {
 
   @Get('jobs/:id/progress')
   progress(
-    @Param('id') id: string,
+    @Param('id', new ZodPipe(businessId)) id: string,
     @Query(new ZodPipe(siteQuerySchema)) q: z.output<typeof siteQuerySchema>,
   ): Promise<JobProgressDto> {
     return this.production.jobProgress(q.site, id);

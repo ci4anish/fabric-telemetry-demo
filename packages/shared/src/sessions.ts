@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { text } from './text';
-import { businessId, siteId } from './ids';
+import { INT4_MAX, businessId, siteId } from './ids';
 
 export const registerOperatorsRequest = z.strictObject({
   operators: z
@@ -23,7 +23,7 @@ export const openSessionRequest = z.strictObject({
   site_id: siteId,
   machine_id: businessId,
   job_id: businessId,
-  op_no: z.number().int().positive(),
+  op_no: z.number().int().positive().max(INT4_MAX),
   operator_id: businessId,
 });
 export type OpenSessionRequest = z.infer<typeof openSessionRequest>;

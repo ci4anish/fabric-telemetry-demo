@@ -1,14 +1,14 @@
 import { z } from 'zod';
 import { text } from './text';
-import { businessId, isoTimestamp, siteId } from './ids';
+import { INT4_MAX, businessId, isoTimestamp, siteId } from './ids';
 
 export const operationInput = z.strictObject({
   /** Routing step number: 10 cutting, 20 welding, 30 painting. */
   op_no: z.number().int().positive().max(9999),
   name: text(1, 120),
-  planned_qty_pcs: z.number().int().positive(),
+  planned_qty_pcs: z.number().int().positive().max(INT4_MAX),
   /** Planned effort of the whole operation; the weight in job progress (PRD 8.1). */
-  planned_effort_min: z.number().int().positive(),
+  planned_effort_min: z.number().int().positive().max(INT4_MAX),
 });
 
 /** POST /v1/jobs: a job with its routing (stands in for the quoting module, PRD 10.1). */
@@ -17,7 +17,7 @@ export const createJobRequest = z
     site_id: siteId,
     job_id: businessId,
     description: text(1, 500),
-    quantity_ordered_pcs: z.number().int().positive(),
+    quantity_ordered_pcs: z.number().int().positive().max(INT4_MAX),
     due_at: isoTimestamp.nullable().default(null),
     operations: z.array(operationInput).min(1).max(50),
   })
