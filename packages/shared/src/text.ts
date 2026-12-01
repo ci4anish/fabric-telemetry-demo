@@ -42,7 +42,7 @@ export function inspectJson(value: unknown, maxDepth = MAX_JSON_DEPTH): string |
 }
 
 const clean = (s: string) =>
-  s.replace(/\u0000/g, '�').replace(new RegExp(LONE_SURROGATE, 'g'), '�');
+  s.replaceAll('\u0000', '\uFFFD').replace(new RegExp(LONE_SURROGATE, 'g'), '\uFFFD');
 
 /**
  * A storable copy of any JSON value, for diagnostics (a parked event's raw body): NUL and lone
