@@ -153,3 +153,38 @@ export const J100 = (site_id: string) => ({
     { op_no: 30, name: 'Painting', planned_qty_pcs: 50, planned_effort_min: 120 },
   ],
 });
+
+export const OPERATORS = [
+  { operator_id: 'ivan', name: 'Ivan', badge_code: 'B-0001' },
+  { operator_id: 'petro', name: 'Petro', badge_code: 'B-0002' },
+];
+
+/** Site with machines, operators and J-100 (and J-101 with one cutting op), ready for sessions. */
+export async function shopSite(http: Http): Promise<string> {
+  const site = await newSite(http);
+  const ops = await http.post(`/v1/sites/${site}/operators`, { operators: OPERATORS });
+  if (ops.status !== 201) throw new Error(`operators: ${ops.status}`);
+  for (const job of [
+    J100(site),
+    {
+      site_id: site,
+      job_id: 'J-101',
+      description: '20 base plates',
+      quantity_ordered_pcs: 20,
+      operations: [{ op_no: 10, name: 'Cutting', planned_qty_pcs: 20, planned_effort_min: 30 }],
+    },
+  ]) {
+    const res = await http.post('/v1/jobs', job);
+    if (res.status !== 201) throw new Error(`job: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return site;
+}
+
+export const scan = (
+  http: Http,
+  site_id: string,
+  machine_id: string,
+  job_id: string,
+  op_no: number,
+  operator_id: string,
+) => http.post('/v1/sessions', { site_id, machine_id, job_id, op_no, operator_id });

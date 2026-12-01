@@ -185,3 +185,67 @@ export const operations = pgTable(
     ),
   ],
 );
+
+export const operators = pgTable(
+  'operators',
+  {
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    operator_id: text('operator_id').notNull(),
+    name: text('name').notNull(),
+    badge_code: text('badge_code').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.operator_id] }),
+    unique('operators_badge_key').on(t.site_id, t.badge_code),
+  ],
+);
+
+/**
+ * "From now on this machine works on this operation, run by this operator" (PRD 4). Written twice:
+ * insert on open, closed_at once on close. No overlap per machine: EXCLUDE in a custom migration.
+ * Telemetry joins it by time, never by a stored session id.
+ */
+export const sessions = pgTable(
+  'sessions',
+  {
+    session_id: uuid('session_id').primaryKey().defaultRandom(),
+    site_id: text('site_id').notNull(),
+    machine_id: text('machine_id').notNull(),
+    operation_id: uuid('operation_id').notNull(),
+    operator_id: text('operator_id').notNull(),
+    opened_at: utc('opened_at').notNull(),
+    closed_at: utc('closed_at'),
+    closed_by: text('closed_by'),
+    close_reason: text('close_reason'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.site_id, t.machine_id],
+      foreignColumns: [machines.site_id, machines.machine_id],
+    }),
+    foreignKey({
+      columns: [t.site_id, t.operation_id],
+      foreignColumns: [operations.site_id, operations.operation_id],
+    }),
+    foreignKey({
+      columns: [t.site_id, t.operator_id],
+      foreignColumns: [operators.site_id, operators.operator_id],
+    }),
+    index('sessions_machine_idx').on(t.site_id, t.machine_id, t.opened_at),
+    index('sessions_operation_idx').on(t.site_id, t.operation_id),
+    check(
+      'sessions_closed_after_opened',
+      sql`${t.closed_at} IS NULL OR ${t.closed_at} >= ${t.opened_at}`,
+    ),
+    check(
+      'sessions_close_fields',
+      sql`(${t.closed_at} IS NULL) = (${t.closed_by} IS NULL) AND (${t.closed_at} IS NULL) = (${t.close_reason} IS NULL)`,
+    ),
+    check(
+      'sessions_close_reason_check',
+      sql`${t.close_reason} IN ('operator', 'replaced_by_new_scan', 'supervisor')`,
+    ),
+  ],
+);

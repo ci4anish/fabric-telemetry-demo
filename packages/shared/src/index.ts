@@ -4,5 +4,6 @@ export * from './ids';
 export * from './ingest';
 export * from './jobs';
 export * from './registry';
+export * from './sessions';
 export * from './signals';
 export * from './telemetry';

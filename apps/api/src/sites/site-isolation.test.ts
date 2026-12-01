@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
 import { api, createTestApp, type TestApp } from '../test/app';
-import { counter } from '../test/fixtures';
+import { counter, J100, OPERATORS, scan } from '../test/fixtures';
 
 /**
  * Step 1.2: two sites created in parallel with the same business ids stay fully separate.
@@ -77,5 +77,30 @@ describe('site isolation (step 1.2)', () => {
       status: 'quarantined',
       reason: 'unknown_machine',
     });
+  });
+
+  it('keeps jobs, operators and sessions apart for the same ids', async () => {
+    for (const site of [a, b]) {
+      expect(
+        (await http.post(`/v1/sites/${site}/operators`, { operators: OPERATORS })).status,
+      ).toBe(201);
+      expect((await http.post('/v1/jobs', J100(site))).status).toBe(201);
+    }
+    const [sa, sb] = await Promise.all([
+      scan(http, a, 'cutter-01', 'J-100', 10, 'ivan'),
+      scan(http, b, 'cutter-01', 'J-100', 10, 'petro'),
+    ]);
+    expect(sa.status).toBe(201);
+    expect(sb.status).toBe(201);
+    expect(sb.body.closed_previous).toBeNull(); // site a's open session on cutter-01 is not b's
+    expect(sa.body.session.operation_id).not.toBe(sb.body.session.operation_id);
+    const rows = await pool.query(
+      'SELECT site_id, operator_id FROM sessions WHERE site_id = ANY($1) ORDER BY operator_id',
+      [[a, b]],
+    );
+    expect(rows.rows).toEqual([
+      { site_id: a, operator_id: 'ivan' },
+      { site_id: b, operator_id: 'petro' },
+    ]);
   });
 });

@@ -36,6 +36,20 @@
       "when": 1796146371854,
       "tag": "0004_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796146432226,
+      "tag": "0005_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796146433014,
+      "tag": "0006_sessions_exclude",
+      "breakpoints": true
     }
   ]
 }
