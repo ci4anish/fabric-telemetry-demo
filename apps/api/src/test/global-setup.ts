@@ -33,8 +33,16 @@ export default async function setup(): Promise<() => Promise<void>> {
           `stock invariant broken after the suite (negative available or bucket): ${JSON.stringify(rows.slice(0, 5))}`,
         );
       }
+      const perJob = await check.query(`
+        SELECT site_id, lot_id, job_id, sum(d_reserved_pcs) AS reserved FROM stock_movements
+         WHERE job_id IS NOT NULL GROUP BY site_id, lot_id, job_id HAVING sum(d_reserved_pcs) < 0`);
+      if (perJob.rows.length > 0) {
+        throw new Error(
+          `stock invariant broken after the suite (negative reservation of a job): ${JSON.stringify(perJob.rows.slice(0, 5))}`,
+        );
+      }
       console.log(
-        'stock invariant after the suite: no lot has a negative available, on hand, reserved, held or mass',
+        'stock invariant after the suite: no lot has a negative available, on hand, reserved, held or mass, no job a negative reservation',
       );
     } finally {
       await check.end();

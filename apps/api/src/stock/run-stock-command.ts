@@ -6,6 +6,7 @@ import {
   type StockCommandResultDto,
   type StockMovementDto,
 } from '@steelview/shared';
+import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../clock';
 import { DB, type Db } from '../db/database.module';
@@ -18,7 +19,14 @@ import {
   unprocessable,
   UNIQUE_VIOLATION,
 } from '../http/errors';
-import { applyDrafts, available, violations, type Balance, type MovementDraft } from './ledger';
+import {
+  applyDrafts,
+  available,
+  jobViolations,
+  violations,
+  type Balance,
+  type MovementDraft,
+} from './ledger';
 import { StockRepository } from './stock.repository';
 
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -166,6 +174,21 @@ export class StockCommandRunner {
       const drafts = p
         .build(state)
         .sort((a, b) => (a.lot_id < b.lot_id ? -1 : a.lot_id > b.lot_id ? 1 : 0));
+      // the last line of defence for money and mass: never write NaN or Infinity (QA P1-3)
+      const nonFinite = drafts.find(
+        (d) =>
+          !Number.isFinite(d.d_on_hand_pcs ?? 0) ||
+          !Number.isFinite(d.d_reserved_pcs ?? 0) ||
+          !Number.isFinite(d.d_held_pcs ?? 0) ||
+          !new Decimal(d.d_on_hand_kg ?? 0).isFinite() ||
+          !new Decimal(d.d_value ?? 0).isFinite(),
+      );
+      if (nonFinite) {
+        throw unprocessable(
+          'NON_FINITE_AMOUNT',
+          `the command would write a non-finite amount on lot ${nonFinite.lot_id}`,
+        );
+      }
       const after = applyDrafts(state.balances, drafts);
       const broken = violations(after, new Set(drafts.map((d) => d.lot_id)));
       if (broken.length > 0) {
@@ -177,9 +200,39 @@ export class StockCommandRunner {
           },
         );
       }
+      const jobs = jobViolations(state.reservedByJob, drafts);
+      if (jobs.length > 0) {
+        throw conflict(
+          'INSUFFICIENT_STOCK',
+          `the command would leave job ${jobs[0]!.job_id} with ${jobs[0]!.reserved_pcs} reserved pcs on lot ${jobs[0]!.lot_id}`,
+          {
+            violations: jobs.map((v) => ({ ...v, rule: 'reserved_pcs per job >= 0' })),
+          },
+        );
+      }
 
       // 5. write
       const currencies = await this.currencies(tx, siteId, touched);
+      // A new lot (a cut output, a fresh scrap bin) is priced in its input's currency, not a
+      // default (QA P2-11): parent first, else the first locked lot that has one.
+      const inherited = p.lock.map((id) => currencies.get(id)).find((c) => c !== undefined);
+      for (const l of [...(p.create ?? []), ...(p.ensure ?? [])]) {
+        if (currencies.has(l.lot_id)) continue;
+        const c = (l.parent_lot_id && currencies.get(l.parent_lot_id)) || inherited;
+        if (c) currencies.set(l.lot_id, c);
+      }
+      // One command moves value in one currency: e.g. a USD plate's scrap must not be booked into
+      // a scrap bin that holds EUR (one bin per material, SCRAP-<material>). Refused, never relabelled.
+      const valued = new Set(
+        drafts
+          .filter((d) => d.d_value !== undefined && !new Decimal(d.d_value).isZero())
+          .map((d) => currencies.get(d.lot_id) ?? p.currency ?? 'EUR'),
+      );
+      if (valued.size > 1)
+        throw unprocessable(
+          'CURRENCY_MISMATCH',
+          `the command would move value in ${[...valued].sort().join(' and ')}; lots of one material share a scrap bin, which holds one currency`,
+        );
       let rows: (typeof stockMovements.$inferSelect)[] = [];
       if (drafts.length > 0) {
         try {

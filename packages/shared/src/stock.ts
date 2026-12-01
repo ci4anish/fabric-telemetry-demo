@@ -1,22 +1,44 @@
 import { z } from 'zod';
-import { businessId, siteId } from './ids';
+import { text } from './text';
+import { businessId, businessIdMax, siteId } from './ids';
 
-/** Mass, money and dimensions travel as decimal strings, never JSON numbers (CLAUDE.md). */
-export const decimalString = (scale: number) =>
-  z
+/**
+ * Mass, money and dimensions travel as decimal strings, never JSON numbers (CLAUDE.md). `int` and
+ * `scale` match the column's numeric(p, s) (int = p − s), so a value that fits the schema fits the
+ * column (QA P1-5); `positive` refuses zero for dimensions, density and areas.
+ */
+export const decimalString = (scale: number, int = 12, opts: { positive?: boolean } = {}) => {
+  const s = z
     .string()
     .regex(
-      new RegExp(`^\\d{1,12}(\\.\\d{1,${scale}})?$`),
-      `a non-negative decimal string with at most ${scale} decimals`,
+      new RegExp(`^\\d{1,${int}}(\\.\\d{1,${scale}})?$`),
+      `a non-negative decimal string with at most ${int} integer digits and ${scale} decimals`,
     );
+  return opts.positive ? s.refine((v) => /[1-9]/.test(v), 'must be greater than 0') : s;
+};
+
+/** numeric(10,1) columns: thickness, length, width. */
+const mm = decimalString(1, 9, { positive: true });
+/**
+ * Part areas are not stored, but the cut multiplies them: bounded like a plate (mm × mm). Zero is
+ * refused by the cut itself (422 INVALID_AREA, QA P1-3), not by the schema.
+ */
+const areaMm2 = decimalString(1, 15);
+
+/**
+ * Derived lot ids must stay within 64 characters (QA P2-12): a part batch is `<job>-B-<8 hex>` with
+ * an optional `-<n>` (n ≤ 50), a remnant `<lot>-R-<8 hex>`.
+ */
+export const JOB_ID_MAX_FOR_CUT = 64 - '-B-'.length - 8 - '-50'.length;
+export const LOT_ID_MAX = 64 - '-R-'.length - 8;
 
 export const registerMaterialsRequest = z.strictObject({
   materials: z
     .array(
       z.strictObject({
         material_id: businessId,
-        grade: z.string().min(1).max(64),
-        density_kg_per_m3: decimalString(3),
+        grade: text(1, 64),
+        density_kg_per_m3: decimalString(3, 7, { positive: true }),
       }),
     )
     .min(1)
@@ -30,16 +52,16 @@ const qty = z.number().int().positive().max(1_000_000);
 export const receiveRequest = z
   .strictObject({
     ...base,
-    lot_id: businessId,
+    lot_id: businessIdMax(LOT_ID_MAX),
     material_id: businessId,
-    heat_number: z.string().min(1).max(64),
-    thickness_mm: decimalString(1),
-    length_mm: decimalString(1),
-    width_mm: decimalString(1),
-    price_per_kg: decimalString(4),
+    heat_number: text(1, 64),
+    thickness_mm: mm,
+    length_mm: mm,
+    width_mm: mm,
+    price_per_kg: decimalString(4, 8),
     currency: z.string().regex(/^[A-Z]{3}$/),
     on_hold: z.boolean().default(false),
-    hold_reason: z.string().min(1).max(500).nullable().default(null),
+    hold_reason: text(1, 500).nullable().default(null),
   })
   .refine((r) => !r.on_hold || r.hold_reason !== null, {
     message: 'on_hold needs a hold_reason',
@@ -63,19 +85,19 @@ export const scrapRequest = z.strictObject({
   ...base,
   lot: businessId,
   qty_pcs: qty.default(1),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 export const holdRequest = z.strictObject({
   ...base,
   lot: businessId,
   qty_pcs: qty.default(1),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 /** Reverses a whole command, never a single movement (PRD 5.6). */
 export const reverseRequest = z.strictObject({
   ...base,
   command_id: z.uuid(),
-  reason: z.string().min(1).max(500),
+  reason: text(1, 500),
 });
 
 /** POST /v1/stock/transform: cutting (PRD 7.1). */
@@ -87,21 +109,22 @@ export const transformRequest = z.strictObject({
       z.discriminatedUnion('kind', [
         z.strictObject({
           kind: z.literal('part_batch'),
-          job: businessId,
+          job: businessIdMax(JOB_ID_MAX_FOR_CUT),
           qty_pcs: qty,
-          part_area_mm2: decimalString(1),
+          part_area_mm2: areaMm2,
         }),
         z.strictObject({
           kind: z.literal('remnant'),
-          length_mm: decimalString(1),
-          width_mm: decimalString(1),
+          length_mm: mm,
+          width_mm: mm,
         }),
       ]),
     )
     .min(1)
     .max(50),
   /** Independent input from nesting or weighing; never computed as a difference (PRD 7.1). */
-  scrap_mass_kg: decimalString(3),
+  /** numeric(12,3), like every mass. */
+  scrap_mass_kg: decimalString(3, 9),
 });
 
 export interface BalanceDto {

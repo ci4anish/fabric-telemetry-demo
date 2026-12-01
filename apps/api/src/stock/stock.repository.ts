@@ -24,9 +24,9 @@ export class StockRepository {
     const rows = await tx
       .select({
         lot_id: stockMovements.lot_id,
-        on_hand_pcs: sql<number>`sum(${stockMovements.d_on_hand_pcs})::int`,
-        reserved_pcs: sql<number>`sum(${stockMovements.d_reserved_pcs})::int`,
-        held_pcs: sql<number>`sum(${stockMovements.d_held_pcs})::int`,
+        on_hand_pcs: sql<number>`sum(${stockMovements.d_on_hand_pcs})::bigint`.mapWith(Number),
+        reserved_pcs: sql<number>`sum(${stockMovements.d_reserved_pcs})::bigint`.mapWith(Number),
+        held_pcs: sql<number>`sum(${stockMovements.d_held_pcs})::bigint`.mapWith(Number),
         on_hand_kg: sql<string>`sum(${stockMovements.d_on_hand_kg})::numeric(12,3)::text`,
         value: sql<string>`sum(${stockMovements.d_value})::numeric(14,2)::text`,
       })
@@ -49,7 +49,7 @@ export class StockRepository {
       .select({
         lot_id: stockMovements.lot_id,
         job_id: stockMovements.job_id,
-        pcs: sql<number>`sum(${stockMovements.d_reserved_pcs})::int`,
+        pcs: sql<number>`sum(${stockMovements.d_reserved_pcs})::bigint`.mapWith(Number),
       })
       .from(stockMovements)
       .where(

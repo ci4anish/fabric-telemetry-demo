@@ -59,6 +59,14 @@ export function planCut(input: CutInput, outputs: CutOutput[], scrapKg: string):
       ? areaMassKg(area(o), input.thickness_mm, input.density_kg_per_m3)
       : plateMassKg(input.thickness_mm, o.length_mm, o.width_mm, input.density_kg_per_m3);
 
+  // a zero area makes a zero-mass batch and a division by zero in the cost split (QA P1-3)
+  for (const o of outputs) {
+    if (!area(o).gt(0))
+      throw new CutError(
+        'INVALID_AREA',
+        `output ${o.lot_id} has no area: every part and remnant needs an area > 0`,
+      );
+  }
   const outputsKg = outputs.reduce((s, o) => s.plus(mass(o)), new Decimal(0));
   const inputKg = new Decimal(input.on_hand_kg);
   const difference = inputKg.minus(outputsKg).minus(scrapKg);

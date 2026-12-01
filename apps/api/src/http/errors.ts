@@ -15,6 +15,8 @@ export class DomainError extends HttpException {
   }
 }
 
+export const badRequest = (code: string, message: string, details?: Record<string, unknown>) =>
+  new DomainError(400, code, message, details);
 export const notFound = (code: string, message: string, details?: Record<string, unknown>) =>
   new DomainError(404, code, message, details);
 export const conflict = (code: string, message: string, details?: Record<string, unknown>) =>

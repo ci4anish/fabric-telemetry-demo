@@ -54,6 +54,7 @@ export class LiveService implements OnModuleInit, OnModuleDestroy {
   /** Per-site counters, for tests and diagnostics. */
   readonly recomputations = new Map<string, number>();
   readonly pushes = new Map<string, number>();
+  readonly failures = new Map<string, number>();
 
   constructor(
     @Inject(CLOCK) private readonly clock: Clock,
@@ -181,6 +182,11 @@ export class LiveService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** One tick: every site with clients is recomputed once; sites without clients are not touched. */
+  /**
+   * Never rejects: the interval calls it as fire-and-forget, so a rejection would be unhandled and
+   * end the process. A site whose recomputation fails (e.g. the database is briefly unreachable)
+   * keeps what it last pushed and is tried again on the next tick.
+   */
   async tick(): Promise<void> {
     await Promise.all(
       [...this.sites].map(([siteId, site]) => {
@@ -192,6 +198,11 @@ export class LiveService implements OnModuleInit, OnModuleDestroy {
           } finally {
             site.busy = false;
           }
+        }).catch((err: unknown) => {
+          this.count(this.failures, siteId);
+          this.logger.error(
+            `live tick for site ${siteId} failed; keeping the last state: ${String(err)}`,
+          );
         });
       }),
     );

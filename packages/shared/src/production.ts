@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { text } from './text';
 import { businessId, siteId } from './ids';
 
 /** Wire shapes for attribution, reconciliation and progress (PRD 4, 8). */
@@ -72,7 +73,7 @@ export const confirmOperationRequest = z
     good_pcs: z.number().int().min(-100_000).max(100_000),
     rejected_pcs: z.number().int().min(-100_000).max(100_000).default(0),
     session_id: z.uuid().nullable().default(null),
-    reason: z.string().min(1).max(500).nullable().default(null),
+    reason: text(1, 500).nullable().default(null),
     confirmed_by: businessId,
   })
   .refine((c) => c.good_pcs !== 0 || c.rejected_pcs !== 0, {

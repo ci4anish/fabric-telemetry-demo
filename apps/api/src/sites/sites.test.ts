@@ -30,7 +30,7 @@ describe('registry (step 1.1)', () => {
       created_at: '2026-03-02T08:00:00.000Z',
     });
     const siteId: string = site.body.site_id;
-    expect(siteId).toMatch(/^run-[0-9a-f]{8}$/);
+    expect(siteId).toMatch(/^run-[0-9a-f]{16}$/);
 
     const reg = await http.post(`/v1/sites/${siteId}/machines`, { machines: FOUR_MACHINES });
     expect(reg.status).toBe(201);

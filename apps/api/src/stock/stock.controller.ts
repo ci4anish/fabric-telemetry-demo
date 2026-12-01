@@ -11,6 +11,8 @@ import {
   Res,
 } from '@nestjs/common';
 import {
+  businessId,
+  siteId,
   consumeRequest,
   holdRequest,
   lotJobRequest,
@@ -54,7 +56,7 @@ export class StockController {
   @Post('sites/:site/materials')
   @HttpCode(201)
   async materials(
-    @Param('site') site: string,
+    @Param('site', new ZodPipe(siteId)) site: string,
     @Body(new ZodPipe(registerMaterialsRequest)) body: z.output<typeof registerMaterialsRequest>,
   ) {
     return { materials: await this.stock.registerMaterials(site, body.materials) };
@@ -159,7 +161,7 @@ export class StockController {
 
   @Get('stock/lots/:lot')
   lot(
-    @Param('lot') lot: string,
+    @Param('lot', new ZodPipe(businessId)) lot: string,
     @Query(new ZodPipe(siteQuerySchema)) q: z.output<typeof siteQuerySchema>,
   ): Promise<LotDto> {
     return this.stock.getLot(q.site, lot);

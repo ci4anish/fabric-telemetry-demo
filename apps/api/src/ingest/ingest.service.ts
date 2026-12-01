@@ -1,6 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   INGEST_STATUSES,
+  isStorableText,
+  sanitizeJson,
   type IngestEventResult,
   type IngestResponse,
   type IngestStatus,
@@ -47,7 +49,7 @@ export class IngestService {
     const toInsert = [...firstCopies.values()].sort((a, b) =>
       a.envelope.event_id < b.envelope.event_id ? -1 : 1,
     );
-    const parked = classified.filter(
+    const parkedAll = classified.filter(
       (c): c is Extract<Classified, { kind: 'parked' }> => c.kind === 'parked',
     );
 
@@ -120,6 +122,31 @@ export class IngestService {
       for (const c of toInsert) results[c.index] = judge(c, true);
       for (const c of laterCopies) results[c.index] = judge(c, false);
 
+      // An id that is already stored is a conflict whatever is wrong with this copy (QA P2-6): a
+      // resend with a bad value or an unknown machine must not park a second version of it.
+      const parkedIds = [...new Set(parkedAll.flatMap((p) => (p.eventId ? [p.eventId] : [])))];
+      const known = new Set<string>();
+      if (parkedIds.length > 0) {
+        const rows = await tx
+          .select({ event_id: telemetryEvents.event_id })
+          .from(telemetryEvents)
+          .where(inArray(telemetryEvents.event_id, parkedIds));
+        for (const r of rows) known.add(r.event_id);
+      }
+      const parked = parkedAll.filter((p) => !(p.eventId && known.has(p.eventId)));
+      for (const p of parkedAll) {
+        if (!p.eventId || !known.has(p.eventId)) continue;
+        this.logger.warn(
+          `conflict: event_id ${p.eventId} is stored; a copy that would be ${p.parkedKind} (${p.reason}) was not parked`,
+        );
+        results[p.index] = {
+          index: p.index,
+          event_id: p.eventId,
+          status: 'conflict',
+          reason: 'payload_differs_from_stored_event',
+        };
+      }
+
       if (parked.length > 0) {
         // A replayed quarantined or rejected event hits the partial unique index and adds no row.
         await tx
@@ -131,7 +158,7 @@ export class IngestService {
               event_id: p.eventId,
               machine_id: p.machineId,
               reason: p.reason,
-              errors: p.errors,
+              errors: p.errors ? sanitizeJson(p.errors) : null,
               // as received; a raw JSON null must stay JSON null, not SQL NULL
               raw: sql`${JSON.stringify(p.raw ?? null)}::jsonb`,
               received_at: now,
@@ -185,7 +212,15 @@ export class IngestService {
     for (const raw of rawEvents) {
       if (!raw || typeof raw !== 'object') continue;
       const { site_id, machine_id } = raw as Record<string, unknown>;
-      if (typeof site_id === 'string' && typeof machine_id === 'string')
+      // only ids that can be query parameters at all; anything else is an unknown machine
+      if (
+        typeof site_id === 'string' &&
+        typeof machine_id === 'string' &&
+        site_id.length <= 64 &&
+        machine_id.length <= 64 &&
+        isStorableText(site_id) &&
+        isStorableText(machine_id)
+      )
         pairs.set(key(site_id, machine_id), [site_id, machine_id]);
     }
     if (pairs.size === 0) return new Set();

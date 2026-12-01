@@ -1,13 +1,14 @@
 import { z } from 'zod';
-import { businessId, siteId } from './ids';
+import { text } from './text';
+import { INT4_MAX, businessId, siteId } from './ids';
 
 export const registerOperatorsRequest = z.strictObject({
   operators: z
     .array(
       z.strictObject({
         operator_id: businessId,
-        name: z.string().min(1).max(120),
-        badge_code: z.string().min(1).max(64),
+        name: text(1, 120),
+        badge_code: text(1, 64),
       }),
     )
     .min(1)
@@ -22,7 +23,7 @@ export const openSessionRequest = z.strictObject({
   site_id: siteId,
   machine_id: businessId,
   job_id: businessId,
-  op_no: z.number().int().positive(),
+  op_no: z.number().int().positive().max(INT4_MAX),
   operator_id: businessId,
 });
 export type OpenSessionRequest = z.infer<typeof openSessionRequest>;

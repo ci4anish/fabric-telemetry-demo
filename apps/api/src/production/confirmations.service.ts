@@ -45,8 +45,13 @@ export class ConfirmationsService {
       );
       const [totals] = await tx
         .select({
-          good: sql<number>`coalesce(sum(${operationConfirmations.good_pcs}), 0)::int`,
-          rejected: sql<number>`coalesce(sum(${operationConfirmations.rejected_pcs}), 0)::int`,
+          good: sql<number>`coalesce(sum(${operationConfirmations.good_pcs}), 0)::bigint`.mapWith(
+            Number,
+          ),
+          rejected:
+            sql<number>`coalesce(sum(${operationConfirmations.rejected_pcs}), 0)::bigint`.mapWith(
+              Number,
+            ),
         })
         .from(operationConfirmations)
         .where(
@@ -78,8 +83,8 @@ export class ConfirmationsService {
     const rows = await this.db
       .select({
         operation_id: operationConfirmations.operation_id,
-        good: sql<number>`sum(${operationConfirmations.good_pcs})::int`,
-        rejected: sql<number>`sum(${operationConfirmations.rejected_pcs})::int`,
+        good: sql<number>`sum(${operationConfirmations.good_pcs})::bigint`.mapWith(Number),
+        rejected: sql<number>`sum(${operationConfirmations.rejected_pcs})::bigint`.mapWith(Number),
       })
       .from(operationConfirmations)
       .where(eq(operationConfirmations.site_id, siteId))

@@ -27,6 +27,11 @@ export interface TimelineContext {
   initialState: TimelineEvent | null;
   /** Last event of any signal before `from`: seeds lastSeenAt, so a gap that began earlier is seen. */
   lastBefore: TimelineEvent | null;
+  /**
+   * Longest silence between consecutive observations from the baseline up to `lastBefore`, i.e. the
+   * part of the first segment that lies before `from` (QA P2-9). 0 or absent when there is none.
+   */
+  holeBeforeFromMs?: number;
 }
 
 export interface TimelineConfig {
@@ -148,7 +153,8 @@ export function buildTimeline(
   // either, so the first reading in the range starts the count and no hole before it matters.
   let lastSeenAt: Date | null = context.lastBefore?.observed_at ?? null;
   let lastObservedAt = lastSeenAt ? t(lastSeenAt) : t(context.from);
-  let maxHole = 0;
+  // A hole wholly before `from` still belongs to the first segment, which starts at the baseline.
+  let maxHole = context.baseline ? (context.holeBeforeFromMs ?? 0) : 0;
 
   for (const e of ordered) {
     const at = t(e.observed_at);

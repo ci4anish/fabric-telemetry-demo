@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import {
   canonicalJson,
+  inspectJson,
+  isStorableText,
+  sanitizeJson,
   eventEnvelopeSchema,
   signalSchema,
   signalValueSchema,
@@ -35,10 +38,11 @@ export function payloadHash(envelope: EventEnvelope): Buffer {
   return createHash('sha256').update(canonicalJson(normalised)).digest();
 }
 
+/** A string field of the raw event, only if it can be stored as-is (diagnostic columns). */
 const str = (raw: unknown, key: string): string | null => {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const v = (raw as Record<string, unknown>)[key];
-  return typeof v === 'string' ? v : null;
+  return typeof v === 'string' && v.length <= 128 && isStorableText(v) ? v : null;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -66,8 +70,13 @@ export function classify(
     machineId: str(raw, 'machine_id'),
     reason,
     errors,
-    raw,
+    // stored for diagnostics: NUL and lone surrogates replaced, deep nesting cut
+    raw: sanitizeJson(raw),
   });
+
+  // before any recursive parsing: depth and unstorable characters anywhere (QA P1-2)
+  const unsafe = inspectJson(raw);
+  if (unsafe) return parked('rejected', 'unsafe_payload', [{ path: [], message: unsafe }]);
 
   const envelope = eventEnvelopeSchema.safeParse(raw);
   if (!envelope.success) return parked('rejected', 'invalid_envelope', envelope.error.issues);
