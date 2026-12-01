@@ -51,6 +51,8 @@ site of its own, so two reviewers never share a factory.
   command goes through one helper: idempotency key, lots locked `FOR UPDATE` in `lot_id` order,
   balances read after the lock, invariants checked, then movements written. Two parallel reservations
   of P-7: one 201, one 409. Cutting reconciles mass within 1 % and splits cost by area, to the cent.
+  Scrap is booked at value 0 into one bin per material; per-currency bins would be needed if scrap
+  ever carried value.
 - **Money and mass**: `numeric` in Postgres, strings over the wire, `decimal.js` in code.
 
 ## Five things you may ask
