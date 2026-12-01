@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isoTimestamp, siteId } from './ids';
 import type { IngestStatus } from './ingest';
+import type { MachineSessionDto } from './production';
 import type { MachineState, Quality, Signal } from './signals';
 
 /** Wire shapes of the machine timeline (GET /v1/machines/:id/timeline). All times ISO-8601 UTC. */
@@ -70,6 +71,8 @@ export interface MachineStatusDto {
   state_since: string | null;
   /** Data-quality badge: the latest counter reading is not `good` (PRD 2.4). */
   data_quality: { quality: Quality; since: string } | null;
+  /** The open session on this machine, if any (added by the production read model). */
+  session?: MachineSessionDto | null;
 }
 
 /** Query of GET /v1/machines/:id/timeline; `from` and `to` default to the last 24 h. */

@@ -160,8 +160,8 @@ export const OPERATORS = [
 ];
 
 /** Site with machines, operators and J-100 (and J-101 with one cutting op), ready for sessions. */
-export async function shopSite(http: Http): Promise<string> {
-  const site = await newSite(http);
+export async function shopSite(http: Http, machines = MACHINES): Promise<string> {
+  const site = await newSite(http, machines);
   const ops = await http.post(`/v1/sites/${site}/operators`, { operators: OPERATORS });
   if (ops.status !== 201) throw new Error(`operators: ${ops.status}`);
   for (const job of [
