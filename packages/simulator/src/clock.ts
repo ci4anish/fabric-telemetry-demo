@@ -25,3 +25,10 @@ export function fakeSimClock(clock: Clock & { set(at: Date): void }): SimClock {
     },
   };
 }
+
+/** Real time shifted by a measured offset to the server clock (the gateway's NTP, in the demo). */
+export const offsetSimClock = (offsetMs: number): SimClock => ({
+  now: () => new Date(Date.now() + offsetMs),
+  sleepUntil: (at) =>
+    new Promise((r) => setTimeout(r, Math.max(0, at.getTime() - Date.now() - offsetMs))),
+});
