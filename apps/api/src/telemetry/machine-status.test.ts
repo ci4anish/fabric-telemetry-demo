@@ -28,6 +28,7 @@ describe('machine status read model (step 3.3)', () => {
       state: null,
       state_since: null,
       data_quality: null,
+      session: null,
     });
   });
 

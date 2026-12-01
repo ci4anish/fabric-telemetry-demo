@@ -139,3 +139,55 @@ export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelo
   const r20 = envelopes.find((e) => e.signal === 'parts_count' && e.value === 24)!;
   return [...envelopes, r20];
 }
+
+/** J-100: 50 brackets; cutting 60 min, welding 240, painting 120 (PRD 8.1). */
+export const J100 = (site_id: string) => ({
+  site_id,
+  job_id: 'J-100',
+  description: '50 brackets',
+  quantity_ordered_pcs: 50,
+  due_at: '2026-03-06T16:00:00Z',
+  operations: [
+    { op_no: 10, name: 'Cutting', planned_qty_pcs: 50, planned_effort_min: 60 },
+    { op_no: 20, name: 'Welding', planned_qty_pcs: 50, planned_effort_min: 240 },
+    { op_no: 30, name: 'Painting', planned_qty_pcs: 50, planned_effort_min: 120 },
+  ],
+});
+
+export const OPERATORS = [
+  { operator_id: 'ivan', name: 'Ivan', badge_code: 'B-0001' },
+  { operator_id: 'petro', name: 'Petro', badge_code: 'B-0002' },
+];
+
+/** Site with machines, operators and J-100 (and J-101 with one cutting op), ready for sessions. */
+export async function shopSite(
+  http: Http,
+  machines: { machine_id: string; name: string; max_parts_per_minute: number | null }[] = MACHINES,
+): Promise<string> {
+  const site = await newSite(http, machines);
+  const ops = await http.post(`/v1/sites/${site}/operators`, { operators: OPERATORS });
+  if (ops.status !== 201) throw new Error(`operators: ${ops.status}`);
+  for (const job of [
+    J100(site),
+    {
+      site_id: site,
+      job_id: 'J-101',
+      description: '20 base plates',
+      quantity_ordered_pcs: 20,
+      operations: [{ op_no: 10, name: 'Cutting', planned_qty_pcs: 20, planned_effort_min: 30 }],
+    },
+  ]) {
+    const res = await http.post('/v1/jobs', job);
+    if (res.status !== 201) throw new Error(`job: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return site;
+}
+
+export const scan = (
+  http: Http,
+  site_id: string,
+  machine_id: string,
+  job_id: string,
+  op_no: number,
+  operator_id: string,
+) => http.post('/v1/sessions', { site_id, machine_id, job_id, op_no, operator_id });

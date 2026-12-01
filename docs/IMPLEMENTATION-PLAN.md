@@ -97,26 +97,26 @@ Per site, per machine: current state (latest `state` by `observed_at`), freshnes
 
 ## Phase 4 — Jobs, sessions, attribution, progress (PRD 4, 8)
 
-### 4.1 Jobs `[ ]`
+### 4.1 Jobs `[x]`
 `jobs`, `operations` (planned qty, planned effort); `POST /v1/jobs` with operations.
 **Verify:** integration test creates J-100 with ops 10/20/30 and reads it back.
-**Result:**
+**Result:** 2026-12-01: `src/jobs/jobs.test.ts` creates J-100 (50 pcs, cutting 60 / welding 240 / painting 120 min) and reads it back via `GET /v1/jobs/J-100?site=…`; the same id twice on a site → 409 `JOB_EXISTS`, another site may reuse it, duplicate `op_no` → 400, unknown job → 404. `jobs` keyed `(site_id, job_id)`; `operations` has a UUID `operation_id`, `UNIQUE (site_id, job_id, op_no)` and `UNIQUE (site_id, operation_id)` so sessions and confirmations can reference an operation together with its site. Job and routing are inserted in one transaction. A repeated create is a 409, not an idempotent replay (the conservative choice; the PRD gives jobs no idempotency key).
 
-### 4.2 Sessions `[ ]`
+### 4.2 Sessions `[x]`
 `operators`, `sessions` with the `EXCLUDE` constraint; open (server time; auto-closes the open session on that machine and returns `closed_previous`), close; `closed_by`, `close_reason`.
 **Verify:** opening again with the same machine, operation and operator returns the open session and closes nothing; auto-close test; two parallel opens on one machine never produce overlapping sessions; close sets server time.
-**Result:**
+**Result:** 2026-12-01: `src/sessions/sessions.test.ts`: a repeated scan (same machine, operation, operator) → 200 with the open session, one row; a scan with another job or operator → 201 and `closed_previous` (closed at the scan time, `closed_by` = the scanning operator, `replaced_by_new_scan`); 10 rounds of three parallel scans on one machine → all succeed, no overlapping pair, exactly one open session; a direct overlapping INSERT is refused by `sessions_no_overlap`; close sets server time and `closed_by`, a second close returns it unchanged (`already_closed: true`, 200). Opens lock the machine row (`FOR UPDATE`) so scans on one machine are serialised; the `EXCLUDE USING gist (site_id WITH =, machine_id WITH =, tstzrange(opened_at, closed_at) WITH &&)` is the database's guarantee. Trigger `sessions_close_once`: a session may only be closed once and never deleted (PRD 4.1: written twice). The scan body is `{ site_id, machine_id, job_id, op_no, operator_id }`, what a badge + traveler scan carries; a time in the body is a 400 (server time only). Operators: `POST /v1/sites/:site/operators`, keyed `(site_id, operator_id)`, badge unique per site. `fastify` added as a dev dependency for its reply type (already the runtime under the Nest adapter). The "open > 12 h" badge is computed with the machine status in 4.3.
 
-### 4.3 Attribution and reconciliation list `[ ]`
+### 4.3 Attribution and reconciliation list `[x]`
 Counted parts per session / operation; `session_boundary` flag (parts > 0); read-only reconciliation list computed at read time (last 24 h: `no_session`, `gap`, `implausible`, `session_boundary`), each item carrying what an operation confirmation would be prefilled with.
 Implementation note: run `buildTimeline` once per machine over the window, then assign each segment to the session that contains the `observed_at` of its **later** reading (none → `no_session`). `counted(operation)` and the `no_session` items then come from the same attribution code and cannot disagree.
 **Verify:** tests for: boundary segment credited to the later reading and flagged; parts without a session listed and credited to no operation; a gap and an implausible increase listed with their counted parts unchanged; the list has no write endpoint.
-**Result:**
+**Result:** 2026-12-01: pure `attribute()` and `reconciliationItems()` in `src/telemetry/attribution.ts`, used by every count (per session, per operation, the live rows) and by the list, as the implementation note asks. `attribution.test.ts` (5 unit tests) and `src/production/reconciliation.test.ts` (one shift through the real API): 4 parts before any session → one `no_session` interval credited to no operation, prefill without an operation; the 08:10→08:15 segment straddling J-100's open → credited to J-100 (the later reading) and flagged `session_boundary` (3 parts), a 0-part straddle is not flagged; a 10-minute silence → `gap` with its 10 parts; +500 in 1 min at max 10/min → `implausible` with its 500 parts; J-100 op 10 counts 3 + 10 + 10 + 500 = 523; POST/PUT/PATCH/DELETE on the list → 404. `GET /v1/sites/:site/reconciliation` (last 24 h, ending now + 1 min), no-session items first, then newest first. Choices: consecutive unattributed segments are merged into one `no_session` interval (listed when its parts > 0); `gap` and `implausible` segments are listed even with 0 parts (PRD 2.3 lists every gap); a segment with several flags yields one item per flag. `GET /v1/sites/:site/machine-status` now also carries the machine's open session (job, op, operator, parts counted, `possibly_incomplete` while not LIVE, `open_over_12h` badge, tested with the injected clock).
 
-### 4.4 Progress `[ ]`
+### 4.4 Progress `[x]`
 `operation_confirmations` (additive, negative rows correct); `GET /v1/jobs/:id/progress` (confirmed %, estimate % capped at 99, per-operation details, "possibly incomplete" when the session's machine is stale).
 **Verify:** PRD 8.3 example gives 11.4% confirmed and 12.0% estimate; estimate never reaches 100% without confirmations.
-**Result:**
+**Result:** 2026-12-01: `src/production/progress.test.ts` (pure, decimal.js) and `progress.integration.test.ts` (real API): the brief fixture counts 42 on J-100 op 10; with 40 confirmed → `confirmed_pct "11.4"`, `estimate_pct "12.0"`; all three operations counted far beyond plan with no confirmation → estimate `"99.0"`; effort weighting (cutting done only = 14.3 %); confirmations add up (40 + 10), a negative row needs a reason and corrects (−5 → 45), a total below 0 → 409 `NEGATIVE_CONFIRMED_TOTAL`, UPDATE refused by the insert-only trigger; "possibly incomplete" with `stale_machines: ["cutter-01"]` while cutter-01 is stale during the outage (40 counted), cleared after the replay and a fresh heartbeat (42). `POST /v1/operation-confirmations` (body carries `site_id` and `operation_id`, `confirmed_at` = server time) and `GET /v1/jobs/:id/progress?site=…`; percentages are one-decimal strings rounded half-up. Readings chosen: the estimate is `max(confirmed, min(estimate, 99))`, so it never shows less than the confirmed figure and is 100 only when the job is fully confirmed; a negative correction needs a `reason`; a `session_id` given with a confirmation must belong to the same operation (422). The reconciliation items now carry `confirmed_so_far_pcs` of their operation.
 
 ---
 

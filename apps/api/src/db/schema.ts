@@ -14,6 +14,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -139,5 +140,139 @@ export const parkedEvents = pgTable(
       .where(sql`${t.event_id} IS NOT NULL`),
     index('parked_events_site_idx').on(t.site_id, t.received_at),
     check('parked_events_kind_check', sql`${t.kind} IN ('quarantined', 'rejected')`),
+  ],
+);
+
+/** Jobs and their routing (PRD 4.1). Created by the simulator via POST /v1/jobs. */
+export const jobs = pgTable(
+  'jobs',
+  {
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    job_id: text('job_id').notNull(),
+    description: text('description').notNull(),
+    quantity_ordered_pcs: integer('quantity_ordered_pcs').notNull(),
+    due_at: utc('due_at'),
+    created_at: utc('created_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.job_id] }),
+    check('jobs_quantity_check', sql`${t.quantity_ordered_pcs} > 0`),
+  ],
+);
+
+export const operations = pgTable(
+  'operations',
+  {
+    operation_id: uuid('operation_id').primaryKey().defaultRandom(),
+    site_id: text('site_id').notNull(),
+    job_id: text('job_id').notNull(),
+    op_no: integer('op_no').notNull(),
+    name: text('name').notNull(),
+    planned_qty_pcs: integer('planned_qty_pcs').notNull(),
+    planned_effort_min: integer('planned_effort_min').notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.site_id, t.job_id], foreignColumns: [jobs.site_id, jobs.job_id] }),
+    unique('operations_job_op_no_key').on(t.site_id, t.job_id, t.op_no),
+    // lets sessions and confirmations reference (site_id, operation_id), so a row can never point
+    // at another site's operation
+    unique('operations_site_operation_key').on(t.site_id, t.operation_id),
+    check(
+      'operations_planned_check',
+      sql`${t.planned_qty_pcs} > 0 AND ${t.planned_effort_min} > 0`,
+    ),
+  ],
+);
+
+export const operators = pgTable(
+  'operators',
+  {
+    site_id: text('site_id')
+      .notNull()
+      .references(() => sites.site_id),
+    operator_id: text('operator_id').notNull(),
+    name: text('name').notNull(),
+    badge_code: text('badge_code').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.site_id, t.operator_id] }),
+    unique('operators_badge_key').on(t.site_id, t.badge_code),
+  ],
+);
+
+/**
+ * "From now on this machine works on this operation, run by this operator" (PRD 4). Written twice:
+ * insert on open, closed_at once on close. No overlap per machine: EXCLUDE in a custom migration.
+ * Telemetry joins it by time, never by a stored session id.
+ */
+export const sessions = pgTable(
+  'sessions',
+  {
+    session_id: uuid('session_id').primaryKey().defaultRandom(),
+    site_id: text('site_id').notNull(),
+    machine_id: text('machine_id').notNull(),
+    operation_id: uuid('operation_id').notNull(),
+    operator_id: text('operator_id').notNull(),
+    opened_at: utc('opened_at').notNull(),
+    closed_at: utc('closed_at'),
+    closed_by: text('closed_by'),
+    close_reason: text('close_reason'),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.site_id, t.machine_id],
+      foreignColumns: [machines.site_id, machines.machine_id],
+    }),
+    foreignKey({
+      columns: [t.site_id, t.operation_id],
+      foreignColumns: [operations.site_id, operations.operation_id],
+    }),
+    foreignKey({
+      columns: [t.site_id, t.operator_id],
+      foreignColumns: [operators.site_id, operators.operator_id],
+    }),
+    index('sessions_machine_idx').on(t.site_id, t.machine_id, t.opened_at),
+    index('sessions_operation_idx').on(t.site_id, t.operation_id),
+    check(
+      'sessions_closed_after_opened',
+      sql`${t.closed_at} IS NULL OR ${t.closed_at} >= ${t.opened_at}`,
+    ),
+    check(
+      'sessions_close_fields',
+      sql`(${t.closed_at} IS NULL) = (${t.closed_by} IS NULL) AND (${t.closed_at} IS NULL) = (${t.close_reason} IS NULL)`,
+    ),
+    check(
+      'sessions_close_reason_check',
+      sql`${t.close_reason} IN ('operator', 'replaced_by_new_scan', 'supervisor')`,
+    ),
+  ],
+);
+
+/**
+ * What a person confirmed for an operation (PRD 8.2): additive and insert-only; a mistake is
+ * corrected by a negative row. The only human write of the demo.
+ */
+export const operationConfirmations = pgTable(
+  'operation_confirmations',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    site_id: text('site_id').notNull(),
+    operation_id: uuid('operation_id').notNull(),
+    good_pcs: integer('good_pcs').notNull(),
+    rejected_pcs: integer('rejected_pcs').notNull().default(0),
+    session_id: uuid('session_id').references(() => sessions.session_id),
+    reason: text('reason'),
+    confirmed_by: text('confirmed_by').notNull(),
+    confirmed_at: utc('confirmed_at').notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.site_id, t.operation_id],
+      foreignColumns: [operations.site_id, operations.operation_id],
+    }),
+    index('operation_confirmations_operation_idx').on(t.site_id, t.operation_id),
+    check('operation_confirmations_not_empty', sql`${t.good_pcs} <> 0 OR ${t.rejected_pcs} <> 0`),
   ],
 );

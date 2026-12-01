@@ -29,6 +29,41 @@
       "when": 1796145867737,
       "tag": "0003_insert_only_event_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796146371854,
+      "tag": "0004_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796146432226,
+      "tag": "0005_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796146433014,
+      "tag": "0006_sessions_exclude",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796146688243,
+      "tag": "0007_operation_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796146688906,
+      "tag": "0008_confirmations_insert_only",
+      "breakpoints": true
     }
   ]
 }
