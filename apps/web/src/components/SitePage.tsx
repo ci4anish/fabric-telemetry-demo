@@ -73,7 +73,8 @@ export function SitePage({ siteId }: { siteId: string }) {
           </Button>
         </div>
       )}
-      <div className="flex items-stretch">
+      {/* side by side from 768 px; below that the simulator stacks above the product */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-0">
         {simulating && showSim && (
           <>
             <SimulatorColumn sim={sim} state={state} expanded={expanded} />

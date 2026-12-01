@@ -158,6 +158,7 @@ export class Simulation {
   private briefSteps: BriefStep[];
   private briefIndex = 0;
   private briefPrevRanAt = 0;
+  private readonly briefRanAt = new Map<string, number>();
   private briefDoneAt: number | null = null;
   private loopTimer = false;
 
@@ -385,7 +386,11 @@ export class Simulation {
         step.afterRealMs !== undefined
           ? now - this.briefPrevRanAt >= step.afterRealMs
           : this.scriptElapsed >= step.scriptMs;
-      if (!due) return;
+      // e.g. the outage lasts at least 60 s of real time at any speed (BRIEF_MIN_OUTAGE_MS)
+      const held =
+        step.holdReal !== undefined &&
+        now - (this.briefRanAt.get(step.holdReal.after) ?? now) < step.holdReal.ms;
+      if (!due || held) return;
       try {
         await step.run({
           siteId: this.siteId,
@@ -398,6 +403,7 @@ export class Simulation {
       }
       this.log(`cutter-01 · ${step.label}`);
       this.briefPrevRanAt = now;
+      this.briefRanAt.set(step.label, now);
       this.briefIndex += 1;
       // mirror the script on the floor view
       if (step.label.startsWith('running') || step.label === 'late RUNNING of 09:30 delivered')

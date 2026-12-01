@@ -18,7 +18,7 @@ export function ApiStrip({
   const machines = [...state.machines].sort((a, b) => a.machine_id.localeCompare(b.machine_id));
   return (
     <div
-      className="flex w-16 shrink-0 flex-col items-center bg-strip text-white"
+      className="hidden w-16 shrink-0 flex-col items-center bg-strip text-white md:flex"
       aria-label="API boundary"
     >
       <div className="flex h-(--head-h) items-end justify-center pb-2">

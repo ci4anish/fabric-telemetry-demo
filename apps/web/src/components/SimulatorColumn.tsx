@@ -33,7 +33,7 @@ export function SimulatorColumn({
   return (
     <aside
       aria-label="Simulated shop floor"
-      className="flex min-w-0 flex-[1_1_360px] flex-col rounded-l-xl border border-r-0 border-floor-line bg-floor px-4 pb-4"
+      className="flex min-w-0 flex-[1_1_360px] flex-col rounded-xl border border-floor-line md:rounded-r-none md:border-r-0 bg-floor px-4 pb-4"
     >
       <div className="flex h-(--head-h) flex-col justify-center gap-2 overflow-hidden">
         <span className="text-xs font-semibold tracking-[.08em] text-floor-ink uppercase">
@@ -59,7 +59,11 @@ export function SimulatorColumn({
           <Fragment key={m.machine_id}>
             <FloorMachine m={m} />
             {expanded?.machine === m.machine_id && (
-              <div style={{ height: expanded.height }} aria-hidden="true" />
+              <div
+                className="hidden md:block"
+                style={{ height: expanded.height }}
+                aria-hidden="true"
+              />
             )}
           </Fragment>
         ))}

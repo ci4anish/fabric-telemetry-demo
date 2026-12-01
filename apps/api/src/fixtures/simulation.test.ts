@@ -137,8 +137,12 @@ describe('Simulation over the real API (step 8.3)', () => {
       `/v1/jobs/J-100/progress?site=${site}`,
     );
     expect(progress.body.operations.find((o) => o.op_no === 10)!.counted_pcs).toBe(42);
-    // the outage (35 s at ×60) is longer than the 30 s stale threshold: STALE was seen, LIVE at the end
+    // STALE was seen during the outage, LIVE at the end
     expect(stale).toContain('STALE');
+    // the outage lasts at least 60 s of real time even at ×60: STALE for ~30 s (sampled every 5 s)
+    const staleSamples = stale.filter((f) => f === 'STALE').length;
+    expect(staleSamples).toBeGreaterThanOrEqual(5);
+    expect(staleSamples).toBeLessThanOrEqual(7);
     const end = await api.request<{ machines: { machine_id: string; freshness: string }[] }>(
       'GET',
       `/v1/sites/${site}/machine-status`,

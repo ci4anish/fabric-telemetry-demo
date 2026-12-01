@@ -45,7 +45,7 @@ export function ProductColumn({
     <main
       className={cx(
         'flex min-w-0 flex-[999_1_640px] flex-col gap-3.5 border border-line bg-white px-3 pb-4 sm:px-4',
-        joined ? 'rounded-r-xl border-l-0' : 'rounded-xl',
+        joined ? 'rounded-xl md:rounded-l-none md:border-l-0' : 'rounded-xl',
         // what the server last said, dimmed while we cannot hear it
         live.status === 'lost' && 'opacity-60 saturate-50',
       )}
