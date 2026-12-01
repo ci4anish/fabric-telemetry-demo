@@ -58,14 +58,14 @@ const ctx = (
 });
 
 /**
- * The brief's script for cutter-01 (PRD 2.7): counter 0→8→16→24→32→40 every 5 min while RUNNING
- * from 09:05, a restart at 09:31 (STOPPED, then RUNNING at 09:32, counter starts again), the link is
- * cut at 09:32 and the gateway buffers 35 min (reading 2 at 09:35 and heartbeats), replay at 10:07.
- * The 09:20 reading arrives twice.
+ * The brief's telemetry fixture for cutter-01 (PRD 10.4), in delivery order: RUNNING at 09:05,
+ * counter 0→8→16→24→32→40 every 5 min, the 09:20 reading twice, STOPPED at 09:31 delivered before
+ * a RUNNING observed at 09:30, RUNNING and counter 2 at 09:32; heartbeats every 10 s (buffered
+ * through the 35-minute outage), and the replay of every event from 09:00 onwards at the end.
  */
 function briefFixture(): TimelineEvent[] {
   const r20 = count('09:20', 24);
-  return [
+  const delivered = [
     ...beats('09:00:00', '10:07:20'),
     count('09:05', 0),
     state('09:05', 'RUNNING'),
@@ -76,9 +76,11 @@ function briefFixture(): TimelineEvent[] {
     count('09:25', 32),
     count('09:30', 40),
     state('09:31', 'STOPPED'),
+    state('09:30', 'RUNNING'), // observed 09:30, delivered after the 09:31 STOPPED
     state('09:32', 'RUNNING'),
-    count('09:35', 2),
+    count('09:32', 2),
   ];
+  return [...delivered, ...delivered]; // the full replay
 }
 
 function shuffle<T>(xs: T[]): T[] {

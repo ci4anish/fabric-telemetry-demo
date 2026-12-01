@@ -101,9 +101,11 @@ const hhmm = (day: string, time: string) =>
   `${day}T${time.length === 5 ? `${time}:00` : time}.000Z`;
 
 /**
- * Envelopes of the brief's cutter-01 script as reconstructed from PRD 2.7 (see 3.1's Result):
- * heartbeats every 10 s 09:00–10:07:20, readings every 5 min from 09:05 (0…40), restart 09:31,
- * reading 2 at 09:35; the 09:20 reading is listed twice. One adapter run, sequence in time order.
+ * Envelopes of the brief's cutter-01 fixture (PRD 10.4), each observation once, in delivery order:
+ * heartbeats every 10 s 09:00–10:07:20, readings every 5 min from 09:05 (0…40), STOPPED at 09:31
+ * delivered before the RUNNING observed at 09:30, RUNNING and reading 2 at 09:32; the 09:20 reading
+ * is listed twice. One adapter run, sequence in observation order. (The full replay is played by the
+ * simulator in the 5.2 fixture test.)
  */
 export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelope[] {
   type Item = { time: string; signal: 'heartbeat' | 'parts_count' | 'state'; value: unknown };
@@ -119,10 +121,11 @@ export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelo
     ['09:20', 24],
     ['09:25', 32],
     ['09:30', 40],
-    ['09:35', 2],
+    ['09:32', 2],
   ];
   for (const [time, v] of readings) items.push({ time, signal: 'parts_count', value: v });
   items.push({ time: '09:05', signal: 'state', value: 'RUNNING' });
+  items.push({ time: '09:30', signal: 'state', value: 'RUNNING' });
   items.push({ time: '09:31', signal: 'state', value: 'STOPPED' });
   items.push({ time: '09:32', signal: 'state', value: 'RUNNING' });
   items.sort((a, b) => Date.parse(hhmm(day, a.time)) - Date.parse(hhmm(day, b.time)));
@@ -137,7 +140,15 @@ export function briefEnvelopes(site_id: string, day = '2026-03-02'): EventEnvelo
     }),
   );
   const r20 = envelopes.find((e) => e.signal === 'parts_count' && e.value === 24)!;
-  return [...envelopes, r20];
+  // delivery order: the 09:30 RUNNING goes out after the 09:31 STOPPED
+  const late = envelopes.find((e) => e.signal === 'state' && e.observed_at === hhmm(day, '09:30'))!;
+  const inOrder = envelopes.filter((e) => e !== late);
+  inOrder.splice(
+    inOrder.findIndex((e) => e.signal === 'state' && e.value === 'STOPPED') + 1,
+    0,
+    late,
+  );
+  return [...inOrder, r20];
 }
 
 /** J-100: 50 brackets; cutting 60 min, welding 240, painting 120 (PRD 8.1). */

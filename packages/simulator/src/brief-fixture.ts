@@ -3,19 +3,22 @@ import type { Gateway } from './gateway';
 import type { Scheduler } from './scheduler';
 
 /**
- * The take-home brief's telemetry script for cutter-01, with its literal times (PRD 2.7, 3.3, 10.2).
- * The brief itself is not in the repo; this is the reconstruction the PRD describes:
+ * The take-home brief's telemetry fixture for cutter-01, as PRD 10.4 states it, with its literal
+ * times:
  *
- *  09:00     J-100 exists; Ivan scans J-100 op 10 at cutter-01; heartbeats every 10 s from now on
- *  09:05     RUNNING; counter 0 (baseline)
- *  09:10–30  counter 8, 16, 24, 32, 40 every 5 min; the 09:20 reading is sent twice
- *  09:31     STOPPED: the machine restarts and its counter starts again from 0
- *  09:32     RUNNING; this batch reaches the server but its response is lost, then the link drops
- *  09:35     counter 2 (buffered)
- *  10:07     link restored: the 35-minute buffer is replayed, including the 09:32 batch again
- *  10:07:20  a fresh heartbeat; cutter-01 is LIVE again
+ *  09:00     a session opens for J-100 operation 10 (Ivan); heartbeats every 10 s from now on
+ *  09:05     RUNNING; the counter reads 0 and rises to 40 by 09:30 (0, 8, 16, 24, 32, 40)
+ *  09:20     that reading is sent twice
+ *  09:30     a RUNNING state is observed, but delivered only after the STOPPED of 09:31
+ *  09:31     STOPPED (the machine restarts); its batch goes out before the 09:30 RUNNING
+ *  09:32     RUNNING again; the counter, reset by the restart, reads 2; then the link drops
+ *  09:32–10:07  no heartbeats arrive for 35 minutes (the gateway keeps observing and buffering)
+ *  10:07     the link is back: every event from 09:00 onwards is replayed, not only the buffered ones
+ *  10:07:10  heartbeats resume
  *
- * Expected: 0→8→16→24→32→40 counted 40, 40→2 reset +2 = 42 parts on J-100 op 10, exactly once.
+ * Expected: 0→…→40 counted 40, 40→2 reset +2 = 42 parts on J-100 op 10, exactly once; the late
+ * RUNNING repeats the current state and adds no interval; cutter-01 stale during the gap, live after.
+ * Not stated by the brief, chosen here: no counter readings after 09:32 (the brief lists none).
  */
 export const BRIEF_MACHINE = 'cutter-01';
 
@@ -65,7 +68,7 @@ export function scheduleBriefFixture(o: BriefFixtureOptions): void {
     });
   });
 
-  // Heartbeats every 10 s for the whole script (also while the link is cut: they are buffered).
+  // Heartbeats every 10 s for the whole script; while the link is down they wait in the buffer.
   s.every(10_000, at('09:00:00'), at('10:07:20'), () => gw.heartbeat(m));
 
   step('09:05', 'running', () => {
@@ -74,19 +77,26 @@ export function scheduleBriefFixture(o: BriefFixtureOptions): void {
   });
   step('09:10', 'counter 8', () => gw.count(m, 8));
   step('09:15', 'counter 16', () => gw.count(m, 16));
-  step('09:20', 'counter 24 twice', () => gw.repeat(gw.count(m, 24)));
+  step('09:20', 'counter 24 sent twice', () => gw.repeat(gw.count(m, 24)));
   step('09:25', 'counter 32', () => gw.count(m, 32));
-  step('09:30', 'counter 40', () => gw.count(m, 40));
-  step('09:31', 'stopped, restart', () => gw.state(m, 'STOPPED'));
-  step('09:32', 'running, response lost', () => {
+  step('09:30', 'counter 40, RUNNING held back', () => {
+    gw.count(m, 40);
+    gw.holdBack(gw.state(m, 'RUNNING'));
+  });
+  step('09:31', 'stopped', () => gw.state(m, 'STOPPED'));
+  // one second later, after the 09:31 batch went out: the 09:30 RUNNING arrives late
+  step('09:31:01', 'late RUNNING of 09:30 delivered', () => gw.releaseHeldBack());
+  step('09:32', 'running again, counter 2', () => {
     gw.state(m, 'RUNNING');
-    gw.loseNextResponseOnce();
+    gw.count(m, 2);
   });
   step('09:32:01', 'link cut', () => gw.cutLink());
-  step('09:35', 'counter 2 (buffered)', () => gw.count(m, 2));
   step('09:40', 'during the outage', () => undefined);
-  step('10:07', 'link restored', () => gw.restoreLink());
-  step('10:07:20', 'fresh heartbeat', () => undefined);
+  step('10:07', 'link restored, replay from 09:00', () => {
+    gw.restoreLink();
+    gw.replaySince(at('09:00:00'));
+  });
+  step('10:07:20', 'heartbeats resumed', () => undefined);
 
   // The gateway sends once a second; with nothing buffered (or the link cut) it sends nothing.
   s.every(1000, at('09:00:00'), at('10:07:30'), () => gw.flush());

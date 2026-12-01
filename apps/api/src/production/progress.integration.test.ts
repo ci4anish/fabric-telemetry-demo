@@ -122,14 +122,14 @@ describe('confirmations and job progress (step 4.4)', () => {
     t.clock.set('2026-03-02T08:59:00Z');
     await scan(http, site, 'cutter-01', 'J-100', 10, 'ivan');
     const all = briefEnvelopes(site);
-    // up to 09:32 delivered; the gateway buffers the rest
+    // up to 09:32 delivered (the counter's 2 included, PRD 10.4); the gateway buffers the rest
     const delivered = all.filter((e) => e.observed_at <= '2026-03-02T09:32:00.000Z');
     t.clock.set('2026-03-02T09:32:05Z');
     await ingest(http, delivered);
     t.clock.set('2026-03-02T09:40:00Z');
     let op = (await progress(site)).operations[0];
     expect(op).toMatchObject({
-      counted_pcs: 40,
+      counted_pcs: 42,
       possibly_incomplete: true,
       stale_machines: ['cutter-01'],
     });
