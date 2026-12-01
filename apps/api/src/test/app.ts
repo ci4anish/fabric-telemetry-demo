@@ -25,3 +25,26 @@ export async function createTestApp(
   await app.getHttpAdapter().getInstance().ready();
   return { app, clock, close: () => app.close() };
 }
+
+export interface ApiResponse<T = any> {
+  status: number;
+  body: T;
+}
+
+/** Thin JSON client over Fastify's inject (no network), for integration tests. */
+export function api(t: TestApp) {
+  const call = async (
+    method: 'GET' | 'POST',
+    url: string,
+    payload?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<ApiResponse> => {
+    const res = await t.app.inject({ method, url, payload: payload as object, headers });
+    return { status: res.statusCode, body: res.body ? res.json() : undefined };
+  };
+  return {
+    get: (url: string) => call('GET', url),
+    post: (url: string, payload?: unknown, headers?: Record<string, string>) =>
+      call('POST', url, payload ?? {}, headers),
+  };
+}
