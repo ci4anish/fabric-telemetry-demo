@@ -234,6 +234,7 @@ A **data gap** is a stretch between two consecutive counter readings where the *
 1. all events of the machine in the range, all signals, `ORDER BY observed_at, source_sequence`;
 2. the last `good` `parts_count` reading before `from` (counter baseline);
 3. the last `state` event before `from` (initial state);
+4. the last event of any signal before `from`, which seeds `lastSeenAt`, so a data gap that started before the range is still seen;
 
 **Single pass** over the events:
 - Every event updates `maxHole` (longest silence in the observed timeline since the previous good reading) and `lastSeenAt`.
@@ -574,7 +575,7 @@ A wrong movement is never edited or deleted; it is reversed by new movements wit
 ```
 #1  receive P-9        on_hand +1 pc  +353.250 kg   (wrong: the plate is 8 mm, 282.600 kg)
 #2  reversal of #1     on_hand −1 pc  −353.250 kg   (reverses_movement_id = #1)
-#3  receive P-9        on_hand +1 pc  +282.600 kg
+#3  receive P-10       on_hand +1 pc  +282.600 kg   (a new lot: lot rows are immutable, so the wrong P-9 stays at zero)
 ```
 
 - **A whole command is reversed, never a single movement.** A `reverse` command (with its own idempotency key and a `reason`) creates negated movements for **all** movements of the original command in one transaction. Reversing one movement of a cutting transform would break the mass balance.
@@ -773,6 +774,8 @@ Isolation instead of coordination: every simulation gets its own factory, so sim
 - Separate code, no UI: one command runs them against real Postgres with an injected clock (`npm test` or a compose `test` service; section 11).
 - They use the brief's literal timestamps (09:00, 09:05, … 35-minute gap) with the injected clock moved step by step: no speed-up. Two clocks for two purposes, each honest: the test clock for fixtures, real time for the demo.
 - They reuse the scenario scripts but not the browser.
+- **The brief's telemetry fixture, as the brief states it** (the PDF is not in the repo; this is its content): for machine `cutter-01`, a session opens for job J-100, operation 10 at 09:00; RUNNING at 09:05; the parts counter rises from 0 to 40 between 09:05 and 09:30; **the 09:20 event is sent twice**; **a STOPPED at 09:31 is delivered before the 09:30 RUNNING** (so there is a RUNNING state event observed at 09:30 that arrives after the STOPPED observed at 09:31); **at 09:32 the machine is RUNNING again and the counter, reset by the restart, reads 2** (the reading 2 is observed at 09:32); no heartbeats arrive for 35 minutes; then heartbeats resume and **every event from 09:00 onwards is replayed** (all of them, not only the buffered ones). Expected: 42 parts attributed to J-100 operation 10, exactly once; cutter-01 shown stale during the gap and live afterwards; no duplicate rows in the event store.
+- The brief's stock fixture: two parallel reservation requests for plate P-7 produce one success and one error; cutting P-7 for jobs J-100 and J-101 reconciles input mass to output mass plus scrap within 1%.
 
 ## 11. Runtime, deployment, README
 
