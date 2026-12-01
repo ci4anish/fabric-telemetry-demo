@@ -5,6 +5,7 @@ import { FakeClock } from '@steelview/shared';
 import { AppModule } from '../app.module';
 import { createAdapter } from '../http/adapter';
 import { CLOCK } from '../clock';
+import { LIVE_TICK_MS } from '../live/live.service';
 
 export interface TestApp {
   app: NestFastifyApplication;
@@ -12,14 +13,20 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-/** The real app module against the test database, with the clock swapped for a FakeClock. */
+/**
+ * The real app module against the test database, with the clock swapped for a FakeClock. The live
+ * ticker is off unless `liveTickMs` is given: tests call LiveService.tick() themselves.
+ */
 export async function createTestApp(
   start: Date | string = '2026-03-02T08:00:00Z',
+  opts: { liveTickMs?: number } = {},
 ): Promise<TestApp> {
   const clock = new FakeClock(start);
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CLOCK)
     .useValue(clock)
+    .overrideProvider(LIVE_TICK_MS)
+    .useValue(opts.liveTickMs ?? 0)
     .compile();
   const app = moduleRef.createNestApplication<NestFastifyApplication>(createAdapter());
   await app.init();
