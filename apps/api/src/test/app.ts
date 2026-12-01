@@ -1,8 +1,9 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
-import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { FakeClock } from '@steelview/shared';
 import { AppModule } from '../app.module';
+import { createAdapter } from '../http/adapter';
 import { CLOCK } from '../clock';
 
 export interface TestApp {
@@ -20,7 +21,7 @@ export async function createTestApp(
     .overrideProvider(CLOCK)
     .useValue(clock)
     .compile();
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(createAdapter());
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return { app, clock, close: () => app.close() };
