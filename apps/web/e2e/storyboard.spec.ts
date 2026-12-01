@@ -10,6 +10,7 @@ const BEATS = [
   'event-drops',
   'server-flash',
   'machine-goes-stale',
+  'operation-done',
   'run-starts-stops',
 ];
 

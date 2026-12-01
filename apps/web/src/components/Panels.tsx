@@ -6,6 +6,7 @@ import type {
 } from '@steelview/shared';
 import { clock, clockShort, duration } from '../time';
 import type { ConfirmPrefill } from './ConfirmDialog';
+import { Flash } from '../motion';
 import { Button, Panel, cx } from './ui';
 
 const KIND_LABEL: Record<ReconciliationItemDto['kind'], string> = {
@@ -55,9 +56,9 @@ export function ReconciliationPanel({
         </span>
       }
     >
-      <div
-        key={version}
-        className={cx('flex max-h-[420px] flex-col gap-2 overflow-y-auto', version > 1 && 'flash')}
+      <Flash
+        version={version}
+        className="flex max-h-[420px] flex-col gap-2 overflow-y-auto rounded"
       >
         {items.length === 0 && (
           <span className="text-xs text-muted">
@@ -99,7 +100,7 @@ export function ReconciliationPanel({
             </Button>
           </article>
         ))}
-      </div>
+      </Flash>
     </Panel>
   );
 }
@@ -122,10 +123,7 @@ export function JobsPanel({
         {[...jobs].reverse().map((j) => {
           const v = versions.get(`job:${j.job_id}`) ?? 0;
           return (
-            <div
-              key={`${j.job_id}:${v}`}
-              className={cx('flex flex-col gap-1 rounded', v > 1 && 'flash')}
-            >
+            <Flash key={j.job_id} version={v} className="flex flex-col gap-1 rounded">
               <div className="flex justify-between text-[11px]">
                 <span className="font-mono font-semibold">{j.job_id}</span>
                 <span className="text-muted">
@@ -160,7 +158,7 @@ export function JobsPanel({
                   </span>
                 ))}
               </div>
-            </div>
+            </Flash>
           );
         })}
       </div>
@@ -189,7 +187,7 @@ export function IngestPanel({
   void now;
   return (
     <Panel title="Ingest">
-      <div key={version} className={cx('grid grid-cols-2 gap-1.5', version > 1 && 'flash')}>
+      <Flash version={version} className="grid grid-cols-2 gap-1.5 rounded">
         {(Object.keys(RESULT_STYLE) as (keyof typeof RESULT_STYLE)[]).map((k) => (
           <div
             key={k}
@@ -201,7 +199,7 @@ export function IngestPanel({
             </span>
           </div>
         ))}
-      </div>
+      </Flash>
       <div className="flex flex-col gap-1">
         <span className="text-[11px] font-semibold text-muted">
           Latest quarantined and rejected

@@ -24,6 +24,10 @@ docker compose build test    # then: docker compose run --rm test
 docker compose up --build    # the app
 ```
 
+Motion review (dev only): `npm run motion:capture` writes a contact sheet and a video per animation
+beat, a recorded 2-minute shift and a frame-time report to `artifacts/motion/`; `/dev/storyboard` in
+`npm run dev:web` plays each beat with pause, step and 0.25×. Needs `npx playwright install chromium`.
+
 Without Docker: Node 22 and a Postgres 16 database, then `npm ci`, `DATABASE_URL=postgres://… npm test`,
 or `npm run build && DATABASE_URL=… npm start`. Each test creates its own site; nothing is truncated.
 

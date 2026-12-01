@@ -45,6 +45,7 @@ const probeScript = () => {
   const deltas = [];
   const longTasks = [];
   let last = performance.now();
+  let t0 = performance.now();
   const loop = (t) => {
     deltas.push(t - last);
     last = t;
@@ -53,7 +54,9 @@ const probeScript = () => {
   requestAnimationFrame(loop);
   try {
     new PerformanceObserver((list) =>
-      list.getEntries().forEach((e) => longTasks.push(e.duration)),
+      list
+        .getEntries()
+        .forEach((e) => longTasks.push({ duration: e.duration, at: e.startTime - t0 })),
     ).observe({ type: 'longtask', buffered: true });
   } catch {
     /* no long-task API */
@@ -63,6 +66,7 @@ const probeScript = () => {
       deltas.length = 0;
       longTasks.length = 0;
       last = performance.now();
+      t0 = last;
     },
     read: () => ({ deltas: [...deltas], longTasks: [...longTasks] }),
   };
@@ -104,17 +108,21 @@ async function captureBeat(browser, beat) {
   await page.evaluate(() =>
     document.querySelectorAll('[data-capture-hide]').forEach((e) => (e.style.display = 'none')),
   );
-  await page
-    .locator('button', { hasText: 'Play' })
-    .evaluate((b) => b.click())
-    .catch(() => {});
+  // the band where the motion happens: floor rows, API strip and table rows (panels below excluded)
+  const box = await stage.boundingBox();
+  const floor = await page.locator('aside[aria-label="Simulated shop floor"]').boundingBox();
+  // floor + strip + the machine, state and job columns; header and the four machine rows
+  const band = {
+    x: box.x,
+    y: box.y,
+    width: Math.min(box.width, floor.width + 64 + 480),
+    height: 330,
+  };
+  await page.screenshot({ type: 'jpeg', clip: band }); // the first screenshot is slow; not part of the beat
   // the controls are hidden; start playing through the page
   await page.evaluate(() =>
     [...document.querySelectorAll('button')].find((b) => b.textContent === 'Play')?.click(),
   );
-  // the band where the motion happens: floor rows, API strip and table rows (panels below excluded)
-  const box = await stage.boundingBox();
-  const band = { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) };
   const frames = [];
   const start = Date.now();
   for (let i = 0; ; i++) {
@@ -129,6 +137,16 @@ async function captureBeat(browser, beat) {
   const video = path.join(OUT, `${beat.id}.webm`);
   await copyFile(await page.video().path(), video);
   const sheet = await contactSheet(browser, beat, frames);
+  // the single frames too, for a closer look at one moment
+  await mkdir(path.join(OUT, beat.id), { recursive: true });
+  await Promise.all(
+    frames.map((f, i) =>
+      writeFile(
+        path.join(OUT, beat.id, `${String(i).padStart(3, '0')}-t${(f.t / 1000).toFixed(1)}s.jpg`),
+        f.jpeg,
+      ),
+    ),
+  );
   return { beat, frames: frames.length, sheet, video, errors };
 }
 
@@ -141,20 +159,28 @@ function stats(deltas, longTasks) {
     p95: q(0.95),
     p99: q(0.99),
     max: d[d.length - 1] ?? 0,
-    longTasksOver50: longTasks.filter((x) => x > 50).length,
-    longestTask: Math.max(0, ...longTasks),
+    longTasksOver50: longTasks.filter((x) => x.duration > 50).length,
+    longestTask: Math.max(0, ...longTasks.map((x) => x.duration).filter(Number.isFinite)),
+    longTasks: longTasks
+      .filter((x) => x.duration > 50)
+      .map((x) => `${(x.at / 1000).toFixed(1)} s: ${x.duration.toFixed(0)} ms`),
   };
 }
 
-async function captureShift(browser) {
+async function captureShift(browser, { record }) {
   let real = false;
   try {
-    real = (await fetch(`${API}/healthz`)).ok && (await fetch(`${BASE}/healthz`)).ok;
+    // the production bundle the api serves (docker compose up, or npm run build && npm start)
+    real = (await fetch(`${API}/healthz`)).ok && (await fetch(`${API}/`)).ok;
   } catch {
     real = false;
   }
+  // the probe run is not recorded (a screencast steals frame time); the video is a second run
   const dir = path.join(OUT, '.video', 'shift');
-  const context = await browser.newContext({ viewport: VIEW, recordVideo: { dir, size: VIEW } });
+  const context = await browser.newContext({
+    viewport: VIEW,
+    ...(record ? { recordVideo: { dir, size: VIEW } } : {}),
+  });
   await context.addInitScript(probeScript);
   const page = await context.newPage();
   const errors = [];
@@ -165,7 +191,7 @@ async function captureShift(browser) {
     await page.getByRole('button', { name: label, exact: true }).click();
   };
   if (real) {
-    await page.goto(`${BASE}/`);
+    await page.goto(`${API}/`);
     await page.getByRole('button', { name: 'Start' }).click();
     await page.waitForURL(/\/sites\//);
     await page.evaluate(() => window.__probe.reset());
@@ -196,10 +222,15 @@ async function captureShift(browser) {
   }
   const probe = await page.evaluate(() => window.__probe.read());
   await context.close();
-  const video = path.join(OUT, 'shift.webm');
-  await copyFile(await page.video().path(), video);
+  let video = null;
+  if (record) {
+    video = path.join(OUT, 'shift.webm');
+    await copyFile(await page.video().path(), video);
+  }
   return {
-    source: real ? `the real app (${BASE} → ${API})` : 'the storyboard shift (no api answered)',
+    source: real
+      ? `the real app, production build served by the api (${API})`
+      : 'the storyboard shift (no api answered; development build)',
     video,
     errors,
     ...stats(probe.deltas, probe.longTasks),
@@ -207,7 +238,8 @@ async function captureShift(browser) {
 }
 
 async function main() {
-  await rm(OUT, { recursive: true, force: true });
+  // a full run starts clean; a partial run (beat ids given) only replaces its own files
+  if (only.length === 0) await rm(OUT, { recursive: true, force: true });
   await mkdir(OUT, { recursive: true });
   const vite = await startVite();
   const browser = await chromium.launch();
@@ -229,8 +261,13 @@ async function main() {
     let shift = null;
     if (only.length === 0 || only.includes('shift')) {
       process.stdout.write('2-minute shift with the frame-time probe … ');
-      shift = await captureShift(browser);
+      shift = await captureShift(browser, { record: false });
       console.log(`p95 ${shift.p95.toFixed(1)} ms, ${shift.longTasksOver50} long tasks > 50 ms`);
+      process.stdout.write('2-minute shift, recorded … ');
+      const recorded = await captureShift(browser, { record: true });
+      shift.video = recorded.video;
+      shift.errors = [...shift.errors, ...recorded.errors];
+      console.log('done');
     }
     const md = [
       '# Motion capture report',
@@ -248,11 +285,11 @@ async function main() {
         ? [
             '## Frame-time probe (2-minute shift with disturbances)',
             '',
-            `Source: ${shift.source}. Video: shift.webm. Page errors: ${shift.errors.length}.`,
+            `Source: ${shift.source}. Measured in a run without recording; shift.webm is a second, recorded run. Page errors: ${shift.errors.length}.`,
             '',
             `- frames: ${shift.frames}`,
             `- frame time p50 ${shift.p50.toFixed(1)} ms · p95 ${shift.p95.toFixed(1)} ms · p99 ${shift.p99.toFixed(1)} ms · max ${shift.max.toFixed(1)} ms`,
-            `- long tasks over 50 ms: ${shift.longTasksOver50} (longest ${shift.longestTask.toFixed(0)} ms)`,
+            `- long tasks over 50 ms: ${shift.longTasksOver50} (longest ${shift.longestTask.toFixed(0)} ms)${shift.longTasks.length ? ` at ${shift.longTasks.join(', ')}` : ''}`,
             `- rubric 7 (p95 ≤ 20 ms, no long task > 50 ms): ${shift.p95 <= 20 && shift.longTasksOver50 === 0 ? 'pass' : 'FAIL'}`,
           ]
         : []),

@@ -5,6 +5,7 @@ import { age, clockShort, duration, useNow } from '../time';
 import { ConfirmDialog, type ConfirmPrefill } from './ConfirmDialog';
 import { IngestPanel, JobsPanel, ReconciliationPanel } from './Panels';
 import { MachineTimeline } from './MachineTimeline';
+import { Flash } from '../motion';
 import { FreshnessPill, StatePill, cx } from './ui';
 
 type Rows = ReturnType<typeof useRows>;
@@ -81,10 +82,9 @@ export function ProductColumn({
               return (
                 <Fragment key={m.machine_id}>
                   <MachineRow
-                    key={`${m.machine_id}:${version}`}
                     m={m}
                     now={now}
-                    flash={version > 1}
+                    version={version}
                     expanded={isOpen}
                     onToggle={() => setExpanded(isOpen ? null : m.machine_id)}
                   />
@@ -131,21 +131,21 @@ export function ProductColumn({
 function MachineRow({
   m,
   now,
-  flash,
+  version,
   expanded,
   onToggle,
 }: {
   m: MachineStatusDto;
   now: number;
-  flash: boolean;
+  version: number;
   expanded: boolean;
   onToggle: () => void;
 }) {
   const s = m.session;
   const notLive = m.freshness !== 'LIVE';
   return (
-    <tr className={cx('h-(--row-h)', flash && 'flash')}>
-      <td className="border-t border-line-soft px-3 py-1">
+    <Flash as="tr" version={version} className="h-(--row-h)">
+      <td className="border-t border-line-soft px-3 py-1" data-row={m.machine_id}>
         <button
           type="button"
           onClick={onToggle}
@@ -228,6 +228,6 @@ function MachineRow({
           <span className="block text-[11px] font-semibold text-stale-ink">may be incomplete</span>
         )}
       </td>
-    </tr>
+    </Flash>
   );
 }

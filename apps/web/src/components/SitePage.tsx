@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { SiteDto } from '@steelview/shared';
-import { useState } from 'react';
+import { LayoutGroup } from 'motion/react';
+import { useRef, useState } from 'react';
 import { getJson, HttpError } from '../api';
 import { useLiveSite, useRows, type ConnectionStatus } from '../live';
 import { navigate } from '../router';
 import { useSimulation } from '../simulation-store';
 import { ApiStrip } from './ApiStrip';
+import { PacketLayer } from './PacketLayer';
 import { ProductColumn } from './ProductColumn';
 import { SimulatorColumn } from './SimulatorColumn';
 import { Button, cx } from './ui';
@@ -24,6 +26,7 @@ export function SitePage({ siteId }: { siteId: string }) {
   const { sim, state } = useSimulation(siteId);
   const [showSim, setShowSim] = useState(() => window.innerWidth >= WIDE);
   const [expanded, setExpanded] = useState<{ machine: string; height: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
   if (site.error instanceof HttpError && site.error.status === 404) {
     return (
@@ -74,21 +77,27 @@ export function SitePage({ siteId }: { siteId: string }) {
         </div>
       )}
       {/* side by side from 768 px; below that the simulator stacks above the product */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-stretch md:gap-0">
-        {simulating && showSim && (
-          <>
-            <SimulatorColumn sim={sim} state={state} expanded={expanded} />
-            <ApiStrip state={state} expanded={expanded} />
-          </>
-        )}
-        <ProductColumn
-          siteId={siteId}
-          live={live}
-          rows={rows}
-          joined={Boolean(simulating && showSim)}
-          onExpandedChange={setExpanded}
-        />
-      </div>
+      <LayoutGroup>
+        <div
+          ref={stage}
+          className="relative flex flex-col gap-3 md:flex-row md:items-stretch md:gap-0"
+        >
+          {simulating && showSim && (
+            <>
+              <SimulatorColumn sim={sim} state={state} expanded={expanded} />
+              <ApiStrip state={state} expanded={expanded} />
+            </>
+          )}
+          <ProductColumn
+            siteId={siteId}
+            live={live}
+            rows={rows}
+            joined={Boolean(simulating && showSim)}
+            onExpandedChange={setExpanded}
+          />
+          {simulating && showSim && <PacketLayer state={state} container={stage} />}
+        </div>
+      </LayoutGroup>
     </Shell>
   );
 }

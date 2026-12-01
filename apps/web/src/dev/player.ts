@@ -60,6 +60,8 @@ export class Player {
     received: false,
   };
   private base = 0;
+  private dirty = false;
+  private lastEmit = 0;
   private nextTick = 0;
   private nextPush = 0;
   private pendingActions: [number, BeatAction][] = [];
@@ -148,10 +150,12 @@ export class Player {
       this.pendingActions = this.pendingActions.filter((x) => x[0] > this.t);
       if (this.t >= nextTickT) {
         await this.sim.tick();
+        this.dirty = true;
         this.nextTick += SIM_TICK_MS;
       }
       if (this.t >= nextPushT) {
         this.push();
+        this.dirty = true;
         this.nextPush += PUSH_MS;
       }
       if (step === target) break;
@@ -198,7 +202,12 @@ export class Player {
           this.playing = false;
           this.status = 'done';
         }
-        this.emit();
+        // re-render when something happened, or every 100 ms for the clock readout (not every frame)
+        if (this.dirty || this.status === 'done' || now - this.lastEmit >= 100) {
+          this.dirty = false;
+          this.lastEmit = now;
+          this.emit();
+        }
       }
       if (this.playing) this.raf = requestAnimationFrame(frame);
     };
@@ -303,6 +312,16 @@ export const BEATS: Beat[] = [
       await cutterRunning(w);
       w.act(cut('cutter-01'));
       await w.run(27_000);
+    },
+  },
+  {
+    id: 'operation-done',
+    title: 'Operation done, token returns',
+    durationMs: 3000,
+    prepare: async (w) => {
+      await cutterRunning(w);
+      // the cut is finished: the machine goes idle, the session closes a moment later
+      await w.until((p) => machine(p, 'cutter-01').state === 'IDLE');
     },
   },
   {

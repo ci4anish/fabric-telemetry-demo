@@ -1,11 +1,10 @@
-import type { MachineView, SimulationState } from '@steelview/simulator';
+import type { SimulationState } from '@steelview/simulator';
 import { Fragment } from 'react';
-import { useNow } from '../time';
 import { cx } from './ui';
 
 /**
- * The boundary (PRD 9.1, middle): everything crossing it is a real API call. Each row shows that
- * machine's gateway's latest batch, on the line of the product row it changes.
+ * The boundary (PRD 9.1, middle): everything crossing it is a real API call. Each machine has a
+ * track on its row; the packet layer flies batches along it. A cut link shows on its track.
  */
 export function ApiStrip({
   state,
@@ -14,7 +13,6 @@ export function ApiStrip({
   state: SimulationState;
   expanded: { machine: string; height: number } | null;
 }) {
-  const now = useNow(500);
   const machines = [...state.machines].sort((a, b) => a.machine_id.localeCompare(b.machine_id));
   return (
     <div
@@ -22,14 +20,27 @@ export function ApiStrip({
       aria-label="API boundary"
     >
       <div className="flex h-(--head-h) items-end justify-center pb-2">
-        <span className="font-mono text-[10px] tracking-[.08em] text-strip-ink [writing-mode:vertical-rl] rotate-180">
+        <span className="rotate-180 font-mono text-[10px] tracking-[.08em] text-strip-ink [writing-mode:vertical-rl]">
           API · /v1/ingest
         </span>
       </div>
       {machines.map((m) => (
         <Fragment key={m.machine_id}>
-          <div className="flex h-(--row-h) items-center justify-center">
-            <Packet m={m} now={now} />
+          <div className="relative flex h-(--row-h) w-full items-center justify-center">
+            <span
+              className={cx(
+                'absolute inset-x-1 top-1/2 h-px',
+                m.link_up ? 'bg-strip-2' : 'bg-stale/60',
+              )}
+            />
+            {!m.link_up && (
+              <span
+                className="relative rounded-md bg-stale-bg px-1 font-mono text-[10px] font-bold text-stale-ink"
+                title={`${m.buffered} buffered`}
+              >
+                ✕
+              </span>
+            )}
           </div>
           {expanded?.machine === m.machine_id && (
             <div style={{ height: expanded.height }} aria-hidden="true" />
@@ -37,38 +48,5 @@ export function ApiStrip({
         </Fragment>
       ))}
     </div>
-  );
-}
-
-function Packet({ m, now }: { m: MachineView; now: number }) {
-  const base =
-    'inline-flex rounded-md px-1.5 py-[3px] font-mono text-[10px] font-bold whitespace-nowrap';
-  if (!m.link_up)
-    return (
-      <span className={cx(base, 'bg-stale-bg text-stale-ink')} title={`${m.buffered} buffered`}>
-        ✕ {m.buffered}
-      </span>
-    );
-  const b = m.last_batch;
-  if (!b) return null;
-  const recent = now - b.at.getTime() < 2000;
-  if (!b.counts)
-    return (
-      <span className={cx(base, 'bg-stale-bg text-stale-ink')} title="no answer: kept for resend">
-        ⟳ {b.size}
-      </span>
-    );
-  const dupOnly = b.counts.accepted === 0 && b.counts.duplicate > 0;
-  const parked = b.counts.quarantined + b.counts.rejected > 0;
-  const style = parked
-    ? 'bg-reject-bg text-reject-ink'
-    : dupOnly
-      ? 'bg-dup-bg text-ink-2'
-      : 'bg-live-bg text-live-ink';
-  const label = dupOnly ? `dup ×${b.counts.duplicate}` : `×${b.size} →`;
-  return (
-    <span className={cx(base, style, !recent && 'opacity-35')} title={JSON.stringify(b.counts)}>
-      {label}
-    </span>
   );
 }

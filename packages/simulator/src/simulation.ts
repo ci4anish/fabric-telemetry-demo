@@ -132,7 +132,7 @@ export interface SimulationState {
   machines: MachineView[];
   /** Latest happenings on the floor, newest first. */
   feed: { at: string; text: string }[];
-  /** Orders on the floor and where their operation tokens are (newest first, done jobs drop off). */
+  /** Orders on the floor and where their operation tokens are (the three newest open ones, newest first). */
   jobs: JobView[];
   /** Sums over all gateways of the per-event results the server returned. */
   totals: Record<IngestStatus, number>;
@@ -272,7 +272,7 @@ export class Simulation {
       feed: this.feed,
       jobs: this.jobs
         .filter((j) => j.ops.some((o) => o.status !== 'done'))
-        .slice(-4)
+        .slice(-3)
         .reverse()
         .map((j) => ({
           job_id: j.job_id,

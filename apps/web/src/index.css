@@ -54,24 +54,6 @@
   --head-h: 92px;
 }
 
-/* A row the server just changed flashes once (plain CSS; the real motion is phase 10). */
-@keyframes server-flash {
-  from {
-    background-color: var(--color-live-bg);
-  }
-  to {
-    background-color: transparent;
-  }
-}
-.flash {
-  animation: server-flash 900ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .flash {
-    animation: none;
-  }
-}
-
 button:focus-visible,
 a:focus-visible,
 select:focus-visible,

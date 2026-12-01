@@ -1,6 +1,7 @@
-import { MotionGlobalConfig } from 'motion/react';
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { LayoutGroup, MotionGlobalConfig } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiStrip } from '../components/ApiStrip';
+import { PacketLayer } from '../components/PacketLayer';
 import { ProductColumn } from '../components/ProductColumn';
 import { SimulatorColumn } from '../components/SimulatorColumn';
 import { Button, cx } from '../components/ui';
@@ -19,6 +20,7 @@ export default function Storyboard() {
   useSyncExternalStore(player.subscribe, player.getVersion);
   const [beatId, setBeatId] = useState(params.get('beat') ?? BEATS[0]!.id);
   const [expanded, setExpanded] = useState<{ machine: string; height: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const beat = ALL_BEATS.find((b) => b.id === beatId) ?? BEATS[0]!;
   (window as unknown as { __beats: unknown }).__beats = BEATS.map(({ id, title, durationMs }) => ({
     id,
@@ -86,17 +88,20 @@ export default function Storyboard() {
             </span>
           </div>
           {!loading && player.sim && (
-            <div className="flex items-stretch" data-stage>
-              <SimulatorColumn sim={player.sim} state={player.sim.getState()} expanded={expanded} />
-              <ApiStrip state={player.sim.getState()} expanded={expanded} />
-              <ProductColumn
-                siteId="run-storyboard"
-                live={player.live}
-                rows={rows}
-                joined
-                onExpandedChange={setExpanded}
-              />
-            </div>
+            <LayoutGroup>
+              <div ref={stage} className="relative flex items-stretch" data-stage>
+                <SimulatorColumn sim={player} state={player.sim.getState()} expanded={expanded} />
+                <ApiStrip state={player.sim.getState()} expanded={expanded} />
+                <ProductColumn
+                  siteId="run-storyboard"
+                  live={player.live}
+                  rows={rows}
+                  joined
+                  onExpandedChange={setExpanded}
+                />
+                <PacketLayer state={player.sim.getState()} container={stage} />
+              </div>
+            </LayoutGroup>
           )}
         </div>
       </MotionScale.Provider>
