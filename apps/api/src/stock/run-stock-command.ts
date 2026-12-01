@@ -6,6 +6,7 @@ import {
   type StockCommandResultDto,
   type StockMovementDto,
 } from '@steelview/shared';
+import Decimal from 'decimal.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { CLOCK, type Clock } from '../clock';
 import { DB, type Db } from '../db/database.module';
@@ -166,6 +167,21 @@ export class StockCommandRunner {
       const drafts = p
         .build(state)
         .sort((a, b) => (a.lot_id < b.lot_id ? -1 : a.lot_id > b.lot_id ? 1 : 0));
+      // the last line of defence for money and mass: never write NaN or Infinity (QA P1-3)
+      const nonFinite = drafts.find(
+        (d) =>
+          !Number.isFinite(d.d_on_hand_pcs ?? 0) ||
+          !Number.isFinite(d.d_reserved_pcs ?? 0) ||
+          !Number.isFinite(d.d_held_pcs ?? 0) ||
+          !new Decimal(d.d_on_hand_kg ?? 0).isFinite() ||
+          !new Decimal(d.d_value ?? 0).isFinite(),
+      );
+      if (nonFinite) {
+        throw unprocessable(
+          'NON_FINITE_AMOUNT',
+          `the command would write a non-finite amount on lot ${nonFinite.lot_id}`,
+        );
+      }
       const after = applyDrafts(state.balances, drafts);
       const broken = violations(after, new Set(drafts.map((d) => d.lot_id)));
       if (broken.length > 0) {
