@@ -76,6 +76,19 @@ export class SitesService {
     }
   }
 
+  async getMachine(siteId: string, machineId: string): Promise<MachineDto> {
+    const [row] = await this.db
+      .select()
+      .from(machines)
+      .where(and(eq(machines.site_id, siteId), eq(machines.machine_id, machineId)));
+    if (!row)
+      throw notFound(
+        'MACHINE_NOT_FOUND',
+        `machine ${machineId} is not registered on site ${siteId}`,
+      );
+    return toMachineDto(row);
+  }
+
   async listMachines(siteId: string): Promise<MachineDto[]> {
     await this.getSite(siteId);
     const rows = await this.db

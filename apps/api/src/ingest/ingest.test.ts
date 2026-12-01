@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { api, createTestApp, type TestApp } from '../test/app';
-import { counter, makeEvent, newSite } from '../test/fixtures';
+import { counter, heartbeat, makeEvent, newSite } from '../test/fixtures';
 
 describe('POST /v1/ingest (step 2.2)', () => {
   let t: TestApp;
@@ -51,6 +51,18 @@ describe('POST /v1/ingest (step 2.2)', () => {
       expect(res.status).toBe(200);
       expect(res.body.results).toEqual([{ index: 0, event_id: e.event_id, status: 'accepted' }]);
       expect(await stored([e.event_id])).toBe(1);
+    });
+
+    it('a heartbeat is stored with its value as JSON null', async () => {
+      const site = await newSite(http);
+      const h = heartbeat(site, '2026-03-02T09:05:10Z', 1);
+      expect((await ingest([h])).body.results[0].status).toBe('accepted');
+      const row = await pool.query(
+        'SELECT value, jsonb_typeof(value) AS t FROM telemetry_events WHERE event_id = $1',
+        [h.event_id],
+      );
+      expect(row.rows[0]).toEqual({ value: null, t: 'null' });
+      expect((await ingest([h])).body.results[0].status).toBe('duplicate');
     });
 
     it('same event_id, same content → duplicate, nothing stored twice', async () => {

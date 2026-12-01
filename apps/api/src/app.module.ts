@@ -6,6 +6,7 @@ import { HealthController } from './health/health.controller';
 import { IngestModule } from './ingest/ingest.module';
 import { LiveModule } from './live/live.module';
 import { SitesModule } from './sites/sites.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { SitesModule } from './sites/sites.module';
     LiveModule,
     SitesModule,
     IngestModule,
+    TelemetryModule,
   ],
   controllers: [HealthController],
 })
