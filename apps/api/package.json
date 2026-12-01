@@ -16,11 +16,17 @@
     "@nestjs/core": "^11.1.6",
     "@nestjs/platform-fastify": "^11.1.6",
     "@steelview/shared": "0.1.0",
+    "decimal.js": "^10.6.0",
+    "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@types/pg": "^8.23.1"
+    "@nestjs/testing": "^11.2.12",
+    "@swc/core": "^1.16.22",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "unplugin-swc": "^1.6.0"
   }
 }

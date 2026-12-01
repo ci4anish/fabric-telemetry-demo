@@ -30,15 +30,15 @@ Multi-stage Dockerfile: builds web and api; the api serves the built web as stat
 **Verify:** from a fresh clone, `docker compose up` → `curl /healthz` = 200 and `/` serves the React page.
 **Result:** 2026-12-01: `docker compose up` → `/healthz` 200 `{"status":"ok","db":"ok"}` (503 when the DB is unreachable), `/` and client routes such as `/sites/x` serve the React page, unknown `/v1/*` → 404 JSON. Stages: `deps` (npm ci) → `test` / `build` → `prod-deps` (`npm prune --omit=dev`, offline) → `runtime` (non-root, ~330 MB). Libraries added beyond PRD 11.0b, both required by listed choices: `pg` (the Postgres driver under Drizzle) and `@fastify/static` (the api serves the built web). In the agent sandbox, npm inside `docker build` needs the egress proxy's CA, so the image was built there with a scratch-only Dockerfile copy that adds the CA; the committed Dockerfile is the plain one a reviewer runs.
 
-### 0.4 Database plumbing `[ ]`
+### 0.4 Database plumbing `[x]`
 Drizzle + drizzle-kit; migrations applied on app start; first migration enables `btree_gist`. Injectable `Clock` provider (system clock in prod, settable clock in tests).
 **Verify:** start on an empty DB applies migrations; a second start is a no-op; a test swaps the clock.
-**Result:**
+**Result:** 2026-12-01: first start on an empty database applied `0000_btree_gist` (extension present), a second start logged the same single recorded migration and changed nothing; `src/db/migrate.test.ts` re-runs the migrator and checks the journal is unchanged. Migrations run under a Postgres advisory lock, so parallel test workers or two starts cannot race. `Clock` (interface, `systemClock`, `FakeClock`) lives in `packages/shared`, because the simulator and fixture tests need the same clock; the api injects it under the `CLOCK` token and `src/health/health.test.ts` swaps it for a `FakeClock` (committed with 0.5, which adds the test runner).
 
-### 0.5 Test command `[ ]`
+### 0.5 Test command `[x]`
 Vitest in api and packages; compose `test` service with its own Postgres, running all tests. Known trap: NestJS decorators need decorator metadata, which Vitest's default transform (esbuild) does not emit; use `unplugin-swc` (budget about an hour). The same suite also runs without Docker via `npm test` against any Postgres given in `DATABASE_URL` (cloud agent environments may have no Docker).
 **Verify:** `docker compose run --rm test` runs a trivial unit test and a trivial DB test, both green, from a fresh clone; `DATABASE_URL=… npm test` does the same against a local Postgres.
-**Result:**
+**Result:** 2026-12-01: `docker compose run --rm test` starts `test-db` (Postgres 16 on tmpfs, compose profile `test`) and runs shared, simulator and api suites: all green; `DATABASE_URL=postgres://…/steelview_test npm test` gives the same result against the sandbox's local Postgres 16. `unplugin-swc` + `@swc/core` provide decorator metadata (no surprises, well under the hour budget). A Vitest global setup applies migrations once; tests isolate by creating their own site instead of truncating (PRD 10.4). `@nestjs/testing` added as a dev dependency (part of NestJS). Without `DATABASE_URL` the api suite stops with a message naming both ways to run it.
 
 ### 0.6 SSE spike `[ ]`
 `GET /v1/sites/:site/stream` (SSE) sending a heartbeat event every 2 s from a `@nestjs/schedule` interval.
