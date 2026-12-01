@@ -1,0 +1,225 @@
+# Steelview set B — implementation plan
+
+Source of truth: [../PRD.md](../PRD.md) (section numbers below refer to it). UX drafts: [ux/](ux/README.md).
+
+Rules for whoever implements this:
+- Small steps, in order. Each step ends with its **Verify** check passing; then set its status and fill **Result** (what was verified, any deviation from the PRD).
+- Status: `[ ]` not started, `[~]` in progress, `[x]` done.
+- One commit per step (or a few small ones), so every change can be read as a diff.
+- Ask the user before starting a new layer: before phase 8 (UI) and before phase 9 (deploy).
+- Any new library, service or infra choice not in PRD 11.0b: ask first.
+- Secrets only in git-ignored `.env`.
+- Money and mass: `numeric` in Postgres, strings over the wire, `decimal.js` in code. Never `number`.
+
+---
+
+## Phase 0 — Repository and walking skeleton
+
+### 0.1 Repository `[x]`
+Repo https://github.com/ci4anish/fabric-telemetry-demo; its root holds the code (`apps/`, `packages/`), `PRD.md`, `docs/` and `CLAUDE.md`.
+**Verify:** `git remote -v` shows the GitHub repo; first commit pushed.
+**Result:** 2026-12-01: PRD, plan, lessons, UX drafts and CLAUDE.md pushed to `main`. The brief and job-description PDFs are git-ignored.
+
+### 0.2 Workspaces scaffold `[ ]`
+npm workspaces: `apps/api` (NestJS on Fastify), `apps/web` (React + Vite + TypeScript + Tailwind), `packages/shared` (zod schemas, types), `packages/simulator` (plain TS, no DOM or Node APIs in its core). Shared tsconfig, Prettier, minimal ESLint.
+**Verify:** `npm run build` builds all four packages; `apps/web` imports a type from `packages/shared`.
+**Result:**
+
+### 0.3 Docker and one-command start `[ ]`
+Multi-stage Dockerfile: builds web and api; the api serves the built web as static files. `docker-compose.yml`: `db` (Postgres 16) + `app`; `GET /healthz` checks the DB connection.
+**Verify:** from a fresh clone, `docker compose up` → `curl /healthz` = 200 and `/` serves the React page.
+**Result:**
+
+### 0.4 Database plumbing `[ ]`
+Drizzle + drizzle-kit; migrations applied on app start; first migration enables `btree_gist`. Injectable `Clock` provider (system clock in prod, settable clock in tests).
+**Verify:** start on an empty DB applies migrations; a second start is a no-op; a test swaps the clock.
+**Result:**
+
+### 0.5 Test command `[ ]`
+Vitest in api and packages; compose `test` service with its own Postgres, running all tests. The same suite also runs without Docker via `npm test` against any Postgres given in `DATABASE_URL` (cloud agent environments may have no Docker).
+**Verify:** `docker compose run --rm test` runs a trivial unit test and a trivial DB test, both green, from a fresh clone; `DATABASE_URL=… npm test` does the same against a local Postgres.
+**Result:**
+
+### 0.6 SSE spike `[ ]`
+`GET /v1/sites/:site/stream` (SSE) sending a heartbeat event every 2 s from a `@nestjs/schedule` interval.
+**Verify:** `curl -N` receives an event every 2 s for 5 minutes without a drop. (The same check is repeated on Railway in 9.1; doing an early deploy here is optional and needs the user's Railway setup.)
+**Result:**
+
+---
+
+## Phase 1 — Registry and demo runs (PRD 1.7, 10.3)
+
+### 1.1 Registry `[ ]`
+Tables `sites`, `machines` (incl. `max_parts_per_minute`, heartbeat interval), `signals` (seeded: `state`, `parts_count`, `heartbeat`), `mapping_versions`. Endpoints to create a site and register its machines and mapping versions; read endpoints.
+**Verify:** integration test creates a site with four machines and reads them back.
+**Result:**
+
+### 1.2 Demo runs `[ ]`
+`demo_runs`; start (creates a new site), renew lease, stop, current run; `one_active_run` partial unique index; a start first closes a run whose lease expired (`abandoned`).
+**Verify:** tests: second start while one is active → 409 `SIMULATION_ALREADY_RUNNING`; with the clock moved past the lease, a start succeeds and the old run ends `abandoned`; two parallel starts → exactly one succeeds.
+**Result:**
+
+---
+
+## Phase 2 — Ingest (PRD 1)
+
+### 2.1 Event store schema `[ ]`
+`telemetry_events` (PK `event_id`, `UNIQUE (adapter_instance_id, machine_id, source_sequence)`, both timeline indexes), `telemetry_quarantine`, `ingest_rejections`, `ingest_conflicts`. zod envelope schema in `packages/shared`.
+**Verify:** migration applies; schema matches PRD 1.3–1.7.
+**Result:**
+
+### 2.2 `POST /v1/ingest` `[ ]`
+Per-event validation (malformed and `observed_at` > now + 1 min → rejected); registry check (unknown signal, machine or mapping version → quarantined); batch `INSERT … ON CONFLICT DO NOTHING RETURNING`; classification A–E via one lookup; `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
+**Verify:** one test per row A–E of PRD 1.4; one per quarantine reason; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
+**Result:**
+
+### 2.3 Quarantine release `[ ]`
+Release quarantined events after registration (copied into `telemetry_events` idempotently, `released_at` set).
+**Verify:** an unknown signal is quarantined, the signal is registered, release moves it; a second release changes nothing.
+**Result:**
+
+---
+
+## Phase 3 — Timeline, counting, freshness (PRD 2, 3)
+
+### 3.1 `buildTimeline` (pure) `[ ]`
+In `apps/api` (or `packages/shared` if the web needs it): state intervals, counter segments with verdicts (`baseline` / `reset` / `counted`) and flags (`gap`, `implausible`), ignoring `quality != good`, applying `production_confirmations` decisions by time range; clock-anomaly flags (PRD 1.3).
+**Verify:** unit tests, one per rule in PRD 2.7; the brief fixture's events in random order with duplicates, 200 times → always 42 and the same state intervals.
+**Result:**
+
+### 3.2 Timeline read API `[ ]`
+The four queries of PRD 2.7; `GET /v1/machines/:id/timeline?from&to`.
+**Verify:** integration test with stored events returns the same result as the pure function.
+**Result:**
+
+### 3.3 Machine status read model `[ ]`
+Per site, per machine: current state (latest `state` by `observed_at`), freshness `LIVE` / `STALE` / `NO DATA`, `last_seen_at`, data-quality badge; `LATERAL` lookups on the `(machine_id, signal, observed_at, source_sequence)` index.
+**Verify:** with the test clock: registered machine without events → `NO DATA`; event at T → `LIVE` until T + 30 s, then `STALE`; replayed old events do not make it `LIVE`.
+**Result:**
+
+---
+
+## Phase 4 — Jobs, sessions, attribution, progress (PRD 4, 8)
+
+### 4.1 Jobs `[ ]`
+`jobs`, `operations` (planned qty, planned effort); `POST /v1/jobs` with operations.
+**Verify:** integration test creates J-100 with ops 10/20/30 and reads it back.
+**Result:**
+
+### 4.2 Sessions `[ ]`
+`operators`, `sessions` with the `EXCLUDE` constraint; open (server time; auto-closes the open session on that machine and returns `closed_previous`), close; `closed_by`, `close_reason`.
+**Verify:** auto-close test; two parallel opens on one machine never produce overlapping sessions; close sets server time.
+**Result:**
+
+### 4.3 Attribution and confirmations `[ ]`
+Parts per session / operation via `buildTimeline` over the session range; `session_boundary` flag (parts > 0); segments with parts and no session; "Needs confirmation" list computed at read time; `production_confirmations` (append-only, latest per range wins, several rows per `decision_id`).
+**Verify:** tests for: boundary segment credited to the later reading and flagged; parts without a session listed; a confirmation replaces the auto count; a gap across a session change split into two rows; a late reading splitting a confirmed range keeps the decision.
+**Result:**
+
+### 4.4 Progress `[ ]`
+`operation_confirmations` (additive, negative rows correct); `GET /v1/jobs/:id/progress` (confirmed %, estimate % capped at 99, per-operation details, "possibly incomplete" when the session's machine is stale).
+**Verify:** PRD 8.3 example gives 11.4% confirmed and 12.0% estimate; estimate never reaches 100% without confirmations.
+**Result:**
+
+---
+
+## Phase 5 — Simulator core and the brief's telemetry fixture (PRD 10)
+
+### 5.1 Simulator engine `[ ]`
+`packages/simulator`: scenario engine with an injectable clock and transport (fetch); gateway with buffer, link cut / restore, replay, restart (new `adapter_instance_id`); brief fixture script for cutter-01.
+**Verify:** unit tests: buffered events are replayed in full; restart resets `source_sequence`.
+**Result:**
+
+### 5.2 Fixture test (telemetry) `[ ]`
+Simulator in Node against the real API and DB, fake clock, fresh site: plays the brief script.
+**Verify:** 42 parts attributed to J-100 op 10, exactly once; cutter-01 `STALE` during the 35-min gap and `LIVE` after; no duplicate rows in the event store (row count = distinct observations).
+**Result:**
+
+---
+
+## Phase 6 — Stock ledger (PRD 5, 6, 7)
+
+### 6.1 Ledger schema `[ ]`
+`materials`, `lots`, `stock_commands`, `stock_movements`, `stock_balances`; triggers `apply_stock_movement` and `forbid_movement_changes`; CHECK constraints; `UNIQUE (reverses_movement_id)`.
+**Verify:** UPDATE or DELETE on a movement fails; inserting a movement updates the balance; a CHECK violation rolls the movement back.
+**Result:**
+
+### 6.2 Commands `[ ]`
+`runStockCommand` (idempotency, movements sorted by `lot_id`, stored result, `check_violation` → 409); receive (optionally on hold), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+**Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); balance = sum of deltas for every lot after the test suite.
+**Result:**
+
+### 6.3 Reservation fixture `[ ]`
+**Verify:** two parallel reservations of P-7 (separate connections, different keys) → one 201, one 409; `reserved_pcs = 1`; one `reserve` movement.
+**Result:**
+
+### 6.4 Cutting `[ ]`
+`transform` per PRD 7: validation, masses from geometry, independent scrap mass, ±1% reconciliation (difference into scrap), cost split (remnant at area value, jobs share the rest, largest remainder), lineage, outputs as new lots.
+**Verify:** PRD 7.5 tests: mass reconciles within 1%; command's mass and value deltas sum to 0; shares 199.84 / 111.02 / 113.04; lineage and heat; repeat with the same key changes nothing; second cut → 409; scrap off by > 1% → 422.
+**Result:**
+
+---
+
+## Phase 7 — Live stream (PRD 3.3, 9.1)
+
+### 7.1 SSE per site `[ ]`
+Snapshot on connect, then changes after commits of ingest, sessions, jobs and confirmations (machine rows, job progress, ingest counters, needs-confirmation list); 2 s ticker pushes `LIVE` ↔ `STALE` transitions.
+**Verify:** integration test with an SSE client: a change arrives within 5 s of an ingest; with the test clock moved 31 s, a `STALE` transition is pushed without any new event.
+**Result:**
+
+---
+
+## Phase 8 — Frontend (ask the user before starting)
+
+### 8.1 Steelview band `[ ]`
+Tailwind tokens from the UX draft; machine table, job progress, ingest results, needs-confirmation with Confirm / Correct; TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; empty state (no runs yet); flash on changed cells; works at phone width.
+**Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
+**Result:**
+
+### 8.2 Run bar `[ ]`
+No run: scenario picker + Start. Running here: run id, Stop, lease renewal every 10 s. Running elsewhere: notice + "Stop it and start mine". Hide / show simulator.
+**Verify:** two browsers: second sees watch-only; take-over works; closing the first tab → after 60 s Start is offered.
+**Result:**
+
+### 8.3 Simulator in the browser `[ ]`
+Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; time compression 1 min = 1 s.
+**Verify:** a 10-minute normal shift runs without console errors; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10.
+**Result:**
+
+### 8.4a Animation review harness `[ ]`
+Tooling to see and judge motion, built before the animation itself:
+- **Storyboard route** `/dev/storyboard` (dev builds only): plays each motion beat in isolation with a seeded simulator and a controllable clock (play, pause, step, 0.25× speed). Beats: job arrives, job splits into operations, operator carries a token to a machine, machine runs and emits events, link cut and buffer fills, restore and buffer drains (duplicates grey), event drops through the API strip, server cell flashes, machine goes stale, run starts and stops.
+- **Playwright capture script** (`npm run motion:capture`): for every beat, screenshots every 100 ms into a **contact sheet** (one image with a grid of frames, labelled with time), plus a video (`recordVideo`) of the beat and of a 2-minute normal shift with disturbances. Output in `artifacts/motion/` (git-ignored; uploaded as CI artifacts).
+- **Frame-time probe:** during the 2-minute run, log `requestAnimationFrame` deltas and long tasks; report p95 frame time and long tasks over 50 ms.
+- Key-frame **screenshot baselines** (`toHaveScreenshot`) for the end state of each beat, to catch regressions later.
+**Verify:** `npm run motion:capture` produces a contact sheet and a video per beat and a frame-time report.
+**Result:**
+
+### 8.4 Conveyor animation (Motion) `[ ]`
+The user asked for it to be as beautiful as possible; take the time it needs. New job card enters; splits into operation tokens; operator token travels to the machine (shared-layout transitions); machine ring pulses while RUNNING; event chips leave the machine, stack in the gateway buffer, drop through the API strip; buffer drains in a burst on restore, duplicates grey; server-band cells flash on change. Respects `prefers-reduced-motion`.
+
+Review rubric (the implementer checks every point on the contact sheets and videos from 8.4a, iterates until all pass, then asks the user):
+1. **Causality is readable:** every token visibly travels from where it comes from to where it goes; nothing appears or vanishes without a source or destination.
+2. **Timing:** enters and exits 200–350 ms, travel 400–700 ms, cell flash ~600 ms; one easing family (springs with shared settings) everywhere.
+3. **Calm under load:** at most a handful of tokens move at once; bursts aggregate ("+12") instead of flooding; a busy normal shift is still readable.
+4. **No jank:** no layout shift of the table or panels while tokens move; no overlap or clipping; text stays legible.
+5. **Honest:** motion in the server band starts only when the server pushed a change (never from simulator state).
+6. **Consistent with the UX drafts:** colours, type and spacing from `docs/ux/`.
+7. **Performance:** p95 frame time ≤ 20 ms and no long tasks over 50 ms during the 2-minute run on a laptop.
+8. **Responsive and accessible:** works at 1280 px and 390 px wide; with `prefers-reduced-motion` state changes show as fades or instant swaps, no travel.
+**Verify:** all eight rubric points pass on the 8.4a captures; contact sheets and videos attached to the PR; the user approves after watching the videos and the live page.
+**Result:**
+
+---
+
+## Phase 9 — Deploy and hand-in (ask the user before starting)
+
+### 9.1 Railway `[ ]`
+Railway project from the GitHub repo + Railway Postgres; env vars; one always-on instance.
+**Verify:** public URL: start a run, the page updates live for 10 minutes; SSE survives the Railway proxy.
+**Result:**
+
+### 9.2 README and clean-copy check `[ ]`
+README ≤ 2 pages from PRD 11.1 (how to run, decisions, cuts, next steps). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
+**Verify:** both commands work from the unzipped copy on a machine without Node.
+**Result:**

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Machines, no simulation running</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5FD1}a:hover{color:#0F3F99}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; min-height: 1060px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #4A5361">Steelview</span>
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em">Machines</h1>
+    </div>
+    <span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDE1E6; font-size: 14px">
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #1D5FD1"></span>
+      Live updates connected
+    </span>
+  </header>
+
+  <section style="display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E8DCC8">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #8A4300">Simulation</span>
+      <span style="font-size: 18px; font-weight: 600">No simulation running</span>
+      <span style="font-size: 13px; color: #4A5361">A new run starts from zero on its own site: new machines, jobs and stock. Only one run can be active at a time.</span>
+    </div>
+    <fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 12px">
+      <legend style="font-size: 13px; font-weight: 600; margin-bottom: 8px">Scenario</legend>
+      <label style="flex: 1 1 320px; display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 10px; border: 2px solid #14181F; background: #FBF7F1; cursor: pointer">
+        <input type="radio" name="scenario" checked style="width: 20px; height: 20px; margin: 2px 0 0">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 15px; font-weight: 600">Normal shift</span>
+          <span style="font-size: 13px; color: #4A5361; line-height: 1.45">Orders keep arriving, operators scan them onto machines, machines run and report. Runs until you stop it. Disturb any machine while it runs.</span>
+        </span>
+      </label>
+      <label style="flex: 1 1 320px; display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 10px; border: 1px solid #D9CBB3; background: #FFFFFF; cursor: pointer">
+        <input type="radio" name="scenario" style="width: 20px; height: 20px; margin: 2px 0 0">
+        <span style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 15px; font-weight: 600">Brief fixture</span>
+          <span style="font-size: 13px; color: #4A5361; line-height: 1.45">cutter-01 plays the take-home script: duplicates, out-of-order delivery, counter reset, 35 min outage, full replay. Expect 42 parts on J-100 · op 10. Ends by itself.</span>
+        </span>
+      </label>
+    </fieldset>
+    <div>
+      <button type="button" style="display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 8px; border: 1px solid #14181F; background: #14181F; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"></path></svg>
+        Start run
+      </button>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 14px; padding: 20px 18px 18px; border-radius: 14px; background: #FFFFFF; border: 1px solid #DDE1E6">
+    <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
+      <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #0F3F99">Steelview · last run</span>
+      <span style="font-size: 13px; color: #4A5361">run-0411 · Normal shift · stopped 6 min ago · site run-0411</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: #FFF1E3; color: #8A4300; font-size: 13px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+      Nothing is sending data, so every machine has gone stale. The table shows what the server knew when the run stopped.
+    </div>
+    <div style="overflow-x: auto; border: 1px solid #DDE1E6; border-radius: 10px">
+      <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px">
+        <thead>
+          <tr style="text-align: left; color: #4A5361; font-size: 13px; background: #F7F8FA">
+            <th style="padding: 10px 16px; font-weight: 600">Machine</th>
+            <th style="padding: 10px 12px; font-weight: 600">Last known state</th>
+            <th style="padding: 10px 12px; font-weight: 600">Last job · operation</th>
+            <th style="padding: 10px 12px; font-weight: 600">Last observation</th>
+            <th style="padding: 10px 16px 10px 12px; font-weight: 600">Parts in last session</th>
+          </tr>
+        </thead>
+        <tbody>
+          <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+            <tr>
+              <td style="padding: 12px 16px; border-top: 1px solid #EEF0F3">
+                <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">{{ r.id }}</span>
+                <span style="display: block; font-size: 12px; color: #4A5361">{{ r.type }}</span>
+              </td>
+              <td style="padding: 12px; border-top: 1px solid #EEF0F3"><span style="{{ lastKnown }}">{{ r.state }}</span></td>
+              <td style="padding: 12px; border-top: 1px solid #EEF0F3; color: #3A414C">{{ r.work }}</td>
+              <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                <span style="{{ staleStyle }}">STALE</span>
+                <span style="display: block; margin-top: 4px; font-size: 12px; color: #3A414C">{{ r.seen }}</span>
+              </td>
+              <td style="padding: 12px 16px 12px 12px; border-top: 1px solid #EEF0F3; font-family: 'IBM Plex Mono', monospace; font-size: 18px; font-weight: 600; color: #3A414C">{{ r.parts }}</td>
+            </tr>
+          </sc-for>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1060}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pill = 'display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-family: IBM Plex Mono, monospace; font-size: 12px; font-weight: 600; letter-spacing: .04em; ';
+    const lastKnown = pill + 'background: #F1F3F5; color: #5B6472; border: 1px dashed #B8BFC9';
+    const staleStyle = pill + 'background: #FFF1E3; color: #8A4300; border: 1px solid #F0A25A';
+    const rows = [
+      { id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', work: 'J-097 · op 10 Cutting', seen: '09:58 · 6 min ago', parts: '31' },
+      { id: 'cutter-02', type: 'Plasma cutter', state: 'IDLE', work: 'J-098 · op 10 Cutting', seen: '09:58 · 6 min ago', parts: '18' },
+      { id: 'welder-01', type: 'Welding robot', state: 'RUNNING', work: 'J-095 · op 20 Welding', seen: '09:58 · 6 min ago', parts: '—' },
+      { id: 'paint-01', type: 'Paint booth', state: 'IDLE', work: 'J-094 · op 30 Painting', seen: '09:58 · 6 min ago', parts: '—' }
+    ];
+    return { rows, lastKnown, staleStyle };
+  }
+}
+</script>
+</body>
+</html>

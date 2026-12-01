@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Machines, run in another browser</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#1D5FD1}a:hover{color:#0F3F99}
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; min-height: 1000px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px">
+
+  <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #4A5361">Steelview</span>
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em">Machines</h1>
+    </div>
+    <span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDE1E6; font-size: 14px">
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: #1D5FD1"></span>
+      Live updates connected
+    </span>
+  </header>
+
+  <section style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 12px; background: #FFFFFF; border: 1px solid #E8DCC8">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8A4300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8"></path><path d="M12 16v4"></path></svg>
+    <div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 360px; min-width: 0">
+      <span style="font-size: 15px; font-weight: 600">A simulation is running in another browser</span>
+      <span style="font-size: 13px; color: #4A5361">run-0412 · Normal shift · started 3 min ago · last sign of life 4 s ago. Only one run can exist at a time; you are watching what the server knows about it.</span>
+    </div>
+    <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #C2410C; background: #FFFFFF; color: #9A3412; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Stop it and start mine</button>
+  </section>
+
+  <div style="display: flex; flex-direction: column">
+    <section style="display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 120px; padding: 18px; border-radius: 14px 14px 0 0; background: repeating-linear-gradient(135deg, #FBF7F1 0 12px, #F6EFE3 12px 24px); border: 1px dashed #D9CBB3; border-bottom: 0; text-align: center">
+      <span style="font-size: 14px; color: #5B4A2E; max-width: 560px; line-height: 1.5">The simulated floor (orders, operators, machines, gateways) lives in the browser that started the run, so it is not shown here.</span>
+    </section>
+
+    <section style="display: flex; justify-content: center; gap: 12px; padding: 12px 20px; background: #14181F; color: #C9CED6; font-size: 13px">
+      <span style="font-family: 'IBM Plex Mono', monospace">events keep arriving from the other browser through POST /v1/ingest</span>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: 14px; padding: 20px 18px 18px; border-radius: 0 0 14px 14px; background: #FFFFFF; border: 1px solid #DDE1E6; border-top: 0">
+      <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
+        <span style="font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #0F3F99">Steelview · what the server knows, pushed over SSE</span>
+        <span style="font-size: 13px; color: #4A5361">site run-0412</span>
+      </div>
+      <div style="overflow-x: auto; border: 1px solid #DDE1E6; border-radius: 10px">
+        <table style="width: 100%; min-width: 900px; border-collapse: collapse; font-size: 14px">
+          <thead>
+            <tr style="text-align: left; color: #4A5361; font-size: 13px; background: #F7F8FA">
+              <th style="padding: 10px 16px; font-weight: 600">Machine</th>
+              <th style="padding: 10px 12px; font-weight: 600">State</th>
+              <th style="padding: 10px 12px; font-weight: 600">Current job · operation</th>
+              <th style="padding: 10px 12px; font-weight: 600">Last observation</th>
+              <th style="padding: 10px 16px 10px 12px; font-weight: 600">Parts this session</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+              <tr>
+                <td style="padding: 12px 16px; border-top: 1px solid #EEF0F3">
+                  <span style="font-family: 'IBM Plex Mono', monospace; font-weight: 600">{{ r.id }}</span>
+                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.type }}</span>
+                </td>
+                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                  <span style="{{ r.pillStyle }}">{{ r.state }}</span>
+                  <span style="display: block; margin-top: 4px; font-size: 12px; color: #4A5361">{{ r.stateNote }}</span>
+                </td>
+                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                  <span style="font-weight: 600">{{ r.work }}</span>
+                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.workNote }}</span>
+                </td>
+                <td style="padding: 12px; border-top: 1px solid #EEF0F3">
+                  <span style="{{ r.freshStyle }}">{{ r.fresh }}</span>
+                  <span style="display: block; margin-top: 4px; font-size: 12px; color: #3A414C">{{ r.seen }}</span>
+                </td>
+                <td style="padding: 12px 16px 12px 12px; border-top: 1px solid #EEF0F3">
+                  <span style="font-family: 'IBM Plex Mono', monospace; font-size: 20px; font-weight: 600">{{ r.parts }}</span>
+                  <span style="display: block; font-size: 12px; color: #4A5361">{{ r.partsNote }}</span>
+                  <sc-if value="{{ r.incomplete }}" hint-placeholder-val="{{ false }}">
+                    <span style="display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 4px; background: #FFF1E3; color: #8A4300; font-size: 12px; font-weight: 600">May be incomplete</span>
+                  </sc-if>
+                </td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </div>
+      <span style="font-size: 13px; color: #4A5361">Jobs, ingest results and the confirmation list are shown here as well, exactly as in the browser running the simulation.</span>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const pill = 'display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-family: IBM Plex Mono, monospace; font-size: 12px; font-weight: 600; letter-spacing: .04em; ';
+    const pills = {
+      RUNNING: pill + 'background: #E6EEFB; color: #0F3F99',
+      IDLE: pill + 'background: #E3EFF2; color: #1F4E5C',
+      UNAVAILABLE: pill + 'background: #F0EAFB; color: #5A2DA8'
+    };
+    const lastKnown = pill + 'background: #F1F3F5; color: #5B6472; border: 1px dashed #B8BFC9';
+    const fresh = {
+      LIVE: pill + 'background: #FFFFFF; color: #0F3F99; border: 1px solid #1D5FD1',
+      STALE: pill + 'background: #FFF1E3; color: #8A4300; border: 1px solid #F0A25A'
+    };
+    const row = (r) => ({ ...r, pillStyle: r.fresh === 'STALE' ? lastKnown : pills[r.state], freshStyle: fresh[r.fresh] });
+    const rows = [
+      row({ id: 'cutter-01', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'since 09:05', work: 'J-100 · op 10 Cutting', workNote: 'Ivan · since 09:00', fresh: 'LIVE', seen: '1 s ago', parts: '24', partsNote: 'counted · 0 confirmed', incomplete: false }),
+      row({ id: 'cutter-02', type: 'Plasma cutter', state: 'RUNNING', stateNote: 'last known, since 08:41', work: 'J-101 · op 10 Cutting', workNote: 'Petro · since 08:40', fresh: 'STALE', seen: '09:08 · 12 min ago', parts: '40', partsNote: 'counted · 0 confirmed', incomplete: true }),
+      row({ id: 'welder-01', type: 'Welding robot', state: 'IDLE', stateNote: 'since 08:50', work: 'J-100 · op 20 Welding', workNote: 'Olena · since 08:30', fresh: 'LIVE', seen: '4 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false }),
+      row({ id: 'paint-01', type: 'Paint booth', state: 'UNAVAILABLE', stateNote: 'controller not answering since 09:12', work: 'No session', workNote: '', fresh: 'LIVE', seen: 'gateway 3 s ago', parts: '—', partsNote: 'no parts counter', incomplete: false })
+    ];
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>
