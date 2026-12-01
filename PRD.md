@@ -67,7 +67,10 @@ For each event that was **not** inserted, one lookup by `event_id` compares `pay
 | same `event_id`, **different** content | the gateway reused an id | `conflict`: returned in the response and written to the warning log; the stored event stays |
 | new `event_id` | new event | `accepted` |
 
-Tests: one per row.
+- **Duplicates inside one batch** (the fixture's 09:20 event may arrive twice in the same request) are removed in code by `event_id` before the insert; the second copy gets `duplicate`, or `conflict` if its hash differs.
+- **Ingest receipts:** duplicates are not stored, but the UI counts them (ingest results, "replay added 0" on the machine timeline). Each request appends rows to `ingest_receipts (receipt_id, site_id, machine_id nullable, status, count, received_at)`, one per machine and status. Insert-only; counters are sums.
+
+Tests: one per row; a batch containing the same event twice stores it once and reports one `accepted` and one `duplicate`.
 
 Rejected after review: a second guard on the natural key `UNIQUE (adapter_instance_id, machine_id, source_sequence)` with an `ingest_conflicts` table, a lookup on every duplicate and five classification cases. It only catches a gateway that breaks its own contract, and it has its own failure mode: a gateway that forgets to change `adapter_instance_id` after a restart would see **real new events silently drop out of the timeline**. Without it, a gateway that regenerates ids on resend produces duplicate rows of the same reading, which add 0 parts (absolute counter) and do not change states. README, hardening: catch regenerated ids (same observation, new `event_id`) and sequences reused without a new `adapter_instance_id`, together with that failure mode.
 
@@ -97,6 +100,7 @@ Events that did not enter `telemetry_events`, kept for diagnostics and shown as 
 ### 1.6 Signals and mapping versions
 
 - **Signals are a zod enum in code** (`state | parts_count | heartbeat`), with the expected value type and unit per signal, not a table: the set changes only together with the code that interprets it. An event with any other signal is quarantined.
+- **The shape of `value` is validated per signal on ingest** (zod discriminated union on `signal`): `state` → one of `RUNNING | STOPPED | IDLE | UNAVAILABLE`; `parts_count` → integer ≥ 0 with `unit = count`; `heartbeat` → `null`. Order of checks: envelope first (with `signal` as a string); unknown signal → quarantined; known signal with a wrong `value` (e.g. `parts_count = "abc"` or `-3`) → rejected. `buildTimeline` can then trust every stored value.
 - **`mapping_version` is a plain text column** on the event, kept for diagnostics (which events a faulty mapping produced). It is not validated against a registry and never causes quarantine. README: a registry of mapping versions.
 
 ### 1.7 Data model (ingest)
@@ -134,6 +138,15 @@ erDiagram
         bytea payload_hash "excludes event_id, received_at"
     }
 
+
+    ingest_receipts {
+        bigint receipt_id PK
+        text site_id
+        text machine_id "nullable"
+        text status "accepted / duplicate / conflict / quarantined / rejected"
+        int count
+        timestamptz received_at
+    }
 
     parked_events {
         bigint id PK
@@ -378,6 +391,7 @@ confirmed(operation) = Σ operation_confirmations.good_pcs        (8.2)
 
 ### 4.3 Decided
 
+- **Opening is idempotent on its natural key.** If the machine already has an open session for the **same operation and the same operator**, the open request returns that session (`200`, nothing closed or opened). This covers a double tap at the kiosk or a replayed scan. A different operation or operator triggers the auto-close below.
 - **A new scan auto-closes the open session on that machine.** The previous session gets `closed_at` = the new scan time, `close_reason = replaced_by_new_scan`, `closed_by` = the operator who scanned. The response reports it so a kiosk can show "Session J-101 opened. Previous session J-100 (Ivan) closed.":
 
 ```json
@@ -568,6 +582,24 @@ A wrong movement is never edited or deleted; it is reversed by new movements wit
 - **A reversal that would break an invariant fails with 409** through the same check in `runStockCommand`: e.g. reversing the receipt of a plate that is already reserved (release it first), or reversing a cut whose remnant was already used elsewhere (the cut can no longer be undone; fix the consequences with separate movements).
 - Lots created by a reversed command stay in `lots` with a zero balance; the journal refers to them.
 
+### 5.7 Decided: `receive` input
+
+```json
+POST /v1/stock/receive
+Idempotency-Key: …
+{
+  "lot_id": "P-7",
+  "material_id": "S355",
+  "heat_number": "H-2026-0412",
+  "thickness_mm": "10", "length_mm": "3000", "width_mm": "1500",
+  "price_per_kg": "1.2000", "currency": "EUR",
+  "on_hold": false, "hold_reason": null
+}
+```
+
+- The server computes the mass from the dimensions and the material's density (`353.250 kg`) and the value as mass × price, rounded to cents (`423.90`). The movement carries +1 pc, the mass and the value; with `on_hold` it also carries held +1 and the reason (5.4).
+- `lot_id` must be new; the plate becomes a `plate` lot with no parent.
+
 ## 6. Safe reservation — status: agreed
 
 ### 6.1 Decided
@@ -687,6 +719,7 @@ UX drafts: [docs/ux/](docs/ux/README.md), three states of one page (exported fro
 2. **API strip:** everything crossing it is a real API call: `POST /v1/jobs`, `POST /v1/sessions`, `POST /v1/ingest`.
 3. **Steelview band = the product**, fed only by the server over SSE, never by simulator state:
    - machine table (the brief's live list): machine, state (last known and greyed when stale), current job · operation · operator, last observation (`LIVE` / `STALE` / `NO DATA` + age), parts this session (+ "may be incomplete" while stale, 4.4), badge for a session open > 12 h (4.3; tests only, never reached in a demo run);
+   - **expandable machine row = the machine timeline** (from `GET /v1/machines/:id/timeline`, 3.2 of the plan): state intervals; counter segments with verdicts (`baseline`, `counted`, `reset`) and flags (`gap`, `implausible`); uncertain readings greyed and marked "not counted" (2.4); a summary line such as "0→8→…→40 = 40, 40→2 reset = +2, total 42; duplicates received for this machine: 47, added 0". This is the most convincing proof of correctness for a reviewer;
    - job progress (confirmed vs estimate, 8.3);
    - ingest results (accepted / duplicate / quarantined / rejected) with the latest parked events as one list (1.5);
    - read-only reconciliation list (4.2), each item with "Confirm operation…" opening a prefilled operation confirmation (8.2), the only human write.
@@ -796,6 +829,15 @@ packages/simulator
 
 - **Railway** (decided): one project with the app container (built from the Dockerfile, deployed on push to GitHub) and a Railway Postgres; Hobby plan, ~5 $/month. The container is long-lived, which SSE and the ticker need.
 - Rejected: Vercel (functions cut SSE at their time limit, no ticker between requests); Fly.io + Neon (two services, Fly must be pinned to one always-on machine); Render free tier (sleeps, ~50 s first load); AWS ECS + RDS + Terraform (too heavy for a demo).
+
+### 11.2 README: what goes in
+
+The README is at most two pages and is read before the code. The full backlog below stays in the PRD; the README names only the five things a reviewer is most likely to ask about:
+1. **Gateway clock:** order trusts `observed_at`; anomalies are flagged, not corrected; epoch + sequence as the hardening path.
+2. **Compute on read:** why there are no stored projections, and when to add them (rewind from the point of impact).
+3. **One instance:** SSE fan-out in process; scaling via Postgres `LISTEN/NOTIFY`, ingest via MQTT.
+4. **Demo speed:** scenarios play faster than real time with real timestamps, so the plausibility check is off for demo machines.
+5. **Authentication:** none in the demo; next is a per-gateway API key bound to its site.
 
 ### 11.1 README: out of scope / next steps (collected from all sections)
 

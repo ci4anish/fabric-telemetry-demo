@@ -15,7 +15,7 @@ body{margin:0}
 a{color:#1D5FD1}a:hover{color:#0F3F99}
 </style>
 </helmet>
-<div style="box-sizing: border-box; width: 100%; min-height: 1640px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px">
+<div style="box-sizing: border-box; width: 100%; min-height: 1880px; background: #F4F5F7; color: #14181F; font-family: 'IBM Plex Sans', system-ui, sans-serif; padding: 24px 32px 40px; display: flex; flex-direction: column; gap: 16px">
 
   <header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
     <div style="display: flex; flex-direction: column; gap: 4px">
@@ -233,6 +233,31 @@ a{color:#1D5FD1}a:hover{color:#0F3F99}
         </table>
       </div>
 
+      <div style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 10px; border: 1px solid #A9C2EE; background: #F7FAFF">
+        <div style="display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px">
+          <span style="font-size: 14px; font-weight: 600">cutter-01 · timeline of the current session <span style="font-weight: 400; color: #4A5361">(expanded machine row)</span></span>
+          <button type="button" style="min-height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9CED6; background: #FFFFFF; color: #14181F; font: inherit; font-size: 13px; cursor: pointer">Collapse</button>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; color: #4A5361">State</span>
+          <div style="display: flex; height: 26px; border-radius: 6px; overflow: hidden; font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600">
+            <span style="flex: 5 1 0; display: flex; align-items: center; padding: 0 8px; background: #E3EFF2; color: #1F4E5C">IDLE 09:00–09:05</span>
+            <span style="flex: 15 1 0; display: flex; align-items: center; padding: 0 8px; background: #1D5FD1; color: #FFFFFF">RUNNING 09:05 → now</span>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 12px; color: #4A5361">Counter segments</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; font-family: 'IBM Plex Mono', monospace; font-size: 12px">
+            <span style="padding: 4px 8px; border-radius: 6px; background: #F1F3F5; color: #3A414C">09:05 · 0 · baseline</span>
+            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:05→09:10 · 0→8 · +8</span>
+            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:10→09:15 · 8→16 · +8</span>
+            <span style="padding: 4px 8px; border-radius: 6px; background: #FFFFFF; color: #8A929E; border: 1px dashed #C9CED6; text-decoration: line-through">09:17 · 99 · bad, not counted</span>
+            <span style="padding: 4px 8px; border-radius: 6px; background: #E6EEFB; color: #0F3F99">09:15→09:20 · 16→24 · +8</span>
+          </div>
+        </div>
+        <span style="font-size: 13px; color: #14181F"><b>24 counted</b> = 8 + 8 + 8 · no gaps, no resets · duplicates received for this machine: 1 (09:20 sent twice), added 0</span>
+      </div>
+
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px">
         <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 10px; border: 1px solid #DDE1E6">
           <span style="font-size: 14px; font-weight: 600">Jobs · progress</span>
@@ -282,7 +307,7 @@ a{color:#1D5FD1}a:hover{color:#0F3F99}
   </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1880}}'>
 class Component extends DCLogic {
   renderVals() {
     const btn = 'min-height: 44px; padding: 0 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; ';

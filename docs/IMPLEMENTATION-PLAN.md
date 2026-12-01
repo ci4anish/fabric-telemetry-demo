@@ -36,7 +36,7 @@ Drizzle + drizzle-kit; migrations applied on app start; first migration enables 
 **Result:**
 
 ### 0.5 Test command `[ ]`
-Vitest in api and packages; compose `test` service with its own Postgres, running all tests. The same suite also runs without Docker via `npm test` against any Postgres given in `DATABASE_URL` (cloud agent environments may have no Docker).
+Vitest in api and packages; compose `test` service with its own Postgres, running all tests. Known trap: NestJS decorators need decorator metadata, which Vitest's default transform (esbuild) does not emit; use `unplugin-swc` (budget about an hour). The same suite also runs without Docker via `npm test` against any Postgres given in `DATABASE_URL` (cloud agent environments may have no Docker).
 **Verify:** `docker compose run --rm test` runs a trivial unit test and a trivial DB test, both green, from a fresh clone; `DATABASE_URL=… npm test` does the same against a local Postgres.
 **Result:**
 
@@ -64,13 +64,13 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 ## Phase 2 — Ingest (PRD 1)
 
 ### 2.1 Event store schema `[ ]`
-`telemetry_events` (PK `event_id`, both timeline indexes), `parked_events` (`kind` quarantined / rejected, `UNIQUE (event_id) WHERE event_id IS NOT NULL`). zod envelope schema in `packages/shared`.
+`telemetry_events` (PK `event_id`, both timeline indexes), `ingest_receipts`, `parked_events` (`kind` quarantined / rejected, `UNIQUE (event_id) WHERE event_id IS NOT NULL`). zod envelope schema in `packages/shared`.
 **Verify:** migration applies; schema matches PRD 1.3–1.7.
 **Result:**
 
 ### 2.2 `POST /v1/ingest` `[ ]`
-Per-event validation (malformed and `observed_at` > now + 1 min → rejected); unknown signal or unregistered machine → quarantined; `mapping_version` stored as plain text, never validated; batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
-**Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); one per quarantine reason (unknown signal, unknown machine); a replayed quarantined or rejected event creates no second `parked_events` row; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
+Per-event validation: envelope, then per-signal `value` shape (zod discriminated union, PRD 1.6); malformed, wrong value shape and `observed_at` > now + 1 min → rejected; in-batch duplicates removed by `event_id` before the insert; one `ingest_receipts` row per machine and status; unknown signal or unregistered machine → quarantined; `mapping_version` stored as plain text, never validated; batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
+**Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); `parts_count = "abc"` and `-3` rejected, unknown `state` value rejected; the same event twice in one batch stored once with one `accepted` and one `duplicate`; receipts sum to the per-event statuses; one per quarantine reason (unknown signal, unknown machine); a replayed quarantined or rejected event creates no second `parked_events` row; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
 **Result:**
 
 ---
@@ -103,7 +103,7 @@ Per site, per machine: current state (latest `state` by `observed_at`), freshnes
 
 ### 4.2 Sessions `[ ]`
 `operators`, `sessions` with the `EXCLUDE` constraint; open (server time; auto-closes the open session on that machine and returns `closed_previous`), close; `closed_by`, `close_reason`.
-**Verify:** auto-close test; two parallel opens on one machine never produce overlapping sessions; close sets server time.
+**Verify:** opening again with the same machine, operation and operator returns the open session and closes nothing; auto-close test; two parallel opens on one machine never produce overlapping sessions; close sets server time.
 **Result:**
 
 ### 4.3 Attribution and reconciliation list `[ ]`
@@ -140,7 +140,7 @@ Simulator in Node against the real API and DB, fake clock, fresh site: plays the
 **Result:**
 
 ### 6.2 Commands `[ ]`
-`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result); receive (optionally on hold), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
+`runStockCommand` (idempotency; lock the touched lots `FOR UPDATE` in `lot_id` order; sum their movements; check invariants in TypeScript → 409; insert movements; stored result); receive (body per PRD 5.7: mass from dimensions × density, value = mass × price), reserve, release, issue, consume, scrap, hold, release_hold, reverse (whole command).
 **Verify:** same key → stored result, nothing applied twice; same key + different request → 422; reversal rules of PRD 5.6 (409 cases, at most once); after the test suite no lot has a negative `available`.
 **Result:**
 
@@ -167,7 +167,7 @@ Snapshot on connect, then one 2 s ticker per site with connected clients: recomp
 ## Phase 8 — Frontend (ask the user before starting)
 
 ### 8.1 Steelview band `[ ]`
-Tailwind tokens from the UX draft; machine table, job progress, ingest results with the latest parked events, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
+Tailwind tokens from the UX draft; machine table with an expandable row per machine showing its timeline (state intervals, counter segments with verdicts and flags, uncertain readings greyed, summary line with duplicates received and added 0; PRD 9.1), job progress, ingest results with the latest parked events, read-only reconciliation list with "Confirm operation…" opening a prefilled operation-confirmation form (the only human write); TanStack Query + `EventSource`; connection-lost banner; `NO DATA`; flash on changed cells; works at phone width.
 **Verify:** with events posted by curl, the page updates within 5 s; killing the API shows the banner; restart recovers.
 **Result:**
 
@@ -178,7 +178,7 @@ No site in the URL: scenario picker + Start (creates a site, navigates to `/site
 
 ### 8.3 Simulator in the browser `[ ]`
 Normal shift (jobs created via API, operators open sessions, machines run, confirmations with a few rejects, heartbeats) and Brief fixture; disturbances on a chosen machine; scenarios play faster than real time but every timestamp is real (PRD 10.1); demo machines registered with `max_parts_per_minute = null`.
-**Verify:** a 10-minute normal shift runs without console errors; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10.
+**Verify:** a 10-minute normal shift runs without console errors; bottom band numbers match what the simulator sent; the brief fixture ends with 42 on J-100 op 10, and cutter-01's expanded row explains it (40 counted, 40→2 reset +2, the replay's duplicates added 0).
 **Result:**
 
 ### 8.4a Animation review harness `[ ]`
@@ -215,6 +215,6 @@ Railway project from the GitHub repo + Railway Postgres; env vars; one always-on
 **Result:**
 
 ### 9.2 README and clean-copy check `[ ]`
-README ≤ 2 pages from PRD 11.1 (how to run, decisions, cuts, next steps). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
+README ≤ 2 pages (how to run, key decisions, and only the five topics of PRD 11.2; the full backlog stays in the PRD). Zip the repo, unzip into a fresh folder, run `docker compose up` and `docker compose run --rm test`.
 **Verify:** both commands work from the unzipped copy on a machine without Node.
 **Result:**
