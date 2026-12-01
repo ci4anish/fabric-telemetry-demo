@@ -1,0 +1,58 @@
+# `docker compose up`            → db + app on http://localhost:3000
+# `docker compose run --rm test` → the whole test suite against its own database (test-db)
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: steelview
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-steelview-local}
+      POSTGRES_DB: steelview
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U steelview -d steelview']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: runtime
+    environment:
+      DATABASE_URL: postgres://steelview:${POSTGRES_PASSWORD:-steelview-local}@db:5432/steelview
+      PORT: 3000
+    ports:
+      - '${APP_PORT:-3000}:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+  test-db:
+    image: postgres:16-alpine
+    profiles: [test]
+    environment:
+      POSTGRES_USER: steelview
+      POSTGRES_PASSWORD: steelview-test
+      POSTGRES_DB: steelview_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U steelview -d steelview_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: [test]
+    environment:
+      DATABASE_URL: postgres://steelview:steelview-test@test-db:5432/steelview_test
+    depends_on:
+      test-db:
+        condition: service_healthy
+
+volumes:
+  db-data:

@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1
+
+# --- deps: install every workspace's dependencies once (cached on the lockfile) ---
+FROM node:22-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+COPY packages/simulator/package.json packages/simulator/
+RUN npm ci --no-audit --no-fund
+
+# --- test: sources + dev dependencies; `docker compose run --rm test` runs the whole suite ---
+FROM deps AS test
+COPY . .
+CMD ["npm", "test"]
+
+# --- build: compile shared, simulator, api and the web bundle ---
+FROM deps AS build
+COPY . .
+RUN npm run build
+
+# --- prod-deps: drop dev dependencies from the installed tree (offline, no second download) ---
+FROM deps AS prod-deps
+RUN npm prune --omit=dev --no-audit --no-fund
+
+# --- runtime: production dependencies plus the built api and web (served as static files) ---
+FROM node:22-alpine AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=prod-deps /app/node_modules node_modules
+COPY package.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/api/package.json apps/api/
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/apps/api/dist apps/api/dist
+COPY apps/api/drizzle apps/api/drizzle
+COPY --from=build /app/apps/web/dist apps/web/dist
+ENV WEB_DIST=/app/apps/web/dist PORT=3000
+EXPOSE 3000
+USER node
+CMD ["node", "apps/api/dist/main.js"]

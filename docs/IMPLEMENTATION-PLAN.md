@@ -20,30 +20,30 @@ Repo https://github.com/ci4anish/fabric-telemetry-demo; its root holds the code 
 **Verify:** `git remote -v` shows the GitHub repo; first commit pushed.
 **Result:** 2026-12-01: PRD, plan, lessons, UX drafts and CLAUDE.md pushed to `main`. The brief and job-description PDFs are git-ignored.
 
-### 0.2 Workspaces scaffold `[ ]`
+### 0.2 Workspaces scaffold `[x]`
 npm workspaces: `apps/api` (NestJS on Fastify), `apps/web` (React + Vite + TypeScript + Tailwind), `packages/shared` (zod schemas, types), `packages/simulator` (plain TS, no DOM or Node APIs in its core). Shared tsconfig, Prettier, minimal ESLint.
 **Verify:** `npm run build` builds all four packages; `apps/web` imports a type from `packages/shared`.
-**Result:**
+**Result:** 2026-12-01: `npm run build` builds shared, simulator, api and web; `apps/web/src/App.tsx` imports `type Signal` and `SIGNALS` from `@steelview/shared` and type-checks. Versions pinned to established lines (NestJS 11, TypeScript 5.9, Vite 7, Vitest 3, ESLint 9, Tailwind 4) rather than the newest majors. Shared and simulator compile to CommonJS for Node; the web consumes both from source through a Vite alias, so the browser bundle never touches the CommonJS build. The simulator's tsconfig has `lib: ES2022` and no `types`, so DOM or Node APIs in its core fail to compile.
 
-### 0.3 Docker and one-command start `[ ]`
+### 0.3 Docker and one-command start `[x]`
 Multi-stage Dockerfile: builds web and api; the api serves the built web as static files. `docker-compose.yml`: `db` (Postgres 16) + `app`; `GET /healthz` checks the DB connection.
 **Verify:** from a fresh clone, `docker compose up` → `curl /healthz` = 200 and `/` serves the React page.
-**Result:**
+**Result:** 2026-12-01: `docker compose up` → `/healthz` 200 `{"status":"ok","db":"ok"}` (503 when the DB is unreachable), `/` and client routes such as `/sites/x` serve the React page, unknown `/v1/*` → 404 JSON. Stages: `deps` (npm ci) → `test` / `build` → `prod-deps` (`npm prune --omit=dev`, offline) → `runtime` (non-root, ~330 MB). Libraries added beyond PRD 11.0b, both required by listed choices: `pg` (the Postgres driver under Drizzle) and `@fastify/static` (the api serves the built web). In the agent sandbox, npm inside `docker build` needs the egress proxy's CA, so the image was built there with a scratch-only Dockerfile copy that adds the CA; the committed Dockerfile is the plain one a reviewer runs.
 
-### 0.4 Database plumbing `[ ]`
+### 0.4 Database plumbing `[x]`
 Drizzle + drizzle-kit; migrations applied on app start; first migration enables `btree_gist`. Injectable `Clock` provider (system clock in prod, settable clock in tests).
 **Verify:** start on an empty DB applies migrations; a second start is a no-op; a test swaps the clock.
-**Result:**
+**Result:** 2026-12-01: first start on an empty database applied `0000_btree_gist` (extension present), a second start logged the same single recorded migration and changed nothing; `src/db/migrate.test.ts` re-runs the migrator and checks the journal is unchanged. Migrations run under a Postgres advisory lock, so parallel test workers or two starts cannot race. `Clock` (interface, `systemClock`, `FakeClock`) lives in `packages/shared`, because the simulator and fixture tests need the same clock; the api injects it under the `CLOCK` token and `src/health/health.test.ts` swaps it for a `FakeClock` (committed with 0.5, which adds the test runner).
 
-### 0.5 Test command `[ ]`
+### 0.5 Test command `[x]`
 Vitest in api and packages; compose `test` service with its own Postgres, running all tests. Known trap: NestJS decorators need decorator metadata, which Vitest's default transform (esbuild) does not emit; use `unplugin-swc` (budget about an hour). The same suite also runs without Docker via `npm test` against any Postgres given in `DATABASE_URL` (cloud agent environments may have no Docker).
 **Verify:** `docker compose run --rm test` runs a trivial unit test and a trivial DB test, both green, from a fresh clone; `DATABASE_URL=… npm test` does the same against a local Postgres.
-**Result:**
+**Result:** 2026-12-01: `docker compose run --rm test` starts `test-db` (Postgres 16 on tmpfs, compose profile `test`) and runs shared, simulator and api suites: all green; `DATABASE_URL=postgres://…/steelview_test npm test` gives the same result against the sandbox's local Postgres 16. `unplugin-swc` + `@swc/core` provide decorator metadata (no surprises, well under the hour budget). A Vitest global setup applies migrations once; tests isolate by creating their own site instead of truncating (PRD 10.4). `@nestjs/testing` added as a dev dependency (part of NestJS). Without `DATABASE_URL` the api suite stops with a message naming both ways to run it.
 
-### 0.6 SSE spike `[ ]`
+### 0.6 SSE spike `[x]`
 `GET /v1/sites/:site/stream` (SSE) sending a heartbeat event every 2 s from a `@nestjs/schedule` interval.
 **Verify:** `curl -N` receives an event every 2 s for 5 minutes without a drop. (The same check is repeated on Railway in 9.1; doing an early deploy here is optional and needs the user's Railway setup.)
-**Result:**
+**Result:** 2026-12-01: `curl -N /v1/sites/demo/stream` against the built api for 300 s: 151 `heartbeat` events, intervals 1.993–2.012 s, no drop. One `@Interval` (`@nestjs/schedule`) fans out to per-site RxJS subjects; a site's subject exists only while it has clients. No early Railway deploy (needs the owner's setup; repeated in 9.1). The automated SSE test comes with the real stream in 7.1.
 
 ---
 
