@@ -22,8 +22,8 @@ export const SPEEDS = [1, 60] as const;
 
 // Normal-shift rates, in script time.
 const CUT_PARTS_PER_MIN = 1.6;
-const WELD_MIN_PER_PART = 1.5;
-const PAINT_MIN_PER_PART = 1;
+const WELD_MIN_PER_PART = 1;
+const PAINT_MIN_PER_PART = 0.6;
 const JOB_EVERY_MIN = [20, 40] as const;
 const MAX_OPEN_JOBS = 6;
 /** Real time between the scan and the machine starting, and between the last reading and closing. */

@@ -1,1 +1,81 @@
 @import 'tailwindcss';
+
+/* Tokens from docs/ux: blue = running/live, orange = stale/link cut, purple = unavailable,
+   warm = the simulated world, white = the server's view, near-black = the API strip. */
+@theme {
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --color-ink: #14181f;
+  --color-ink-2: #3a414c;
+  --color-muted: #4a5361;
+  --color-faint: #8a929e;
+  --color-line: #dde1e6;
+  --color-line-soft: #eef0f3;
+  --color-page: #f4f5f7;
+  --color-panel: #f7f8fa;
+
+  --color-floor: #fbf7f1;
+  --color-floor-line: #e8dcc8;
+  --color-floor-rule: #efe6d6;
+  --color-floor-ink: #8a4300;
+  --color-floor-btn: #d9cbb3;
+
+  --color-live: #1d5fd1;
+  --color-live-ink: #0f3f99;
+  --color-live-bg: #e6eefb;
+  --color-live-soft: #a9c2ee;
+  --color-live-wash: #f7faff;
+
+  --color-stale: #c2410c;
+  --color-stale-soft: #f0a25a;
+  --color-stale-bg: #fff1e3;
+  --color-stale-ink: #8a4300;
+  --color-stale-wash: #fffbf6;
+
+  --color-unavail-bg: #f0eafb;
+  --color-unavail-line: #cdb8f0;
+  --color-unavail-ink: #5a2da8;
+  --color-idle-bg: #e3eff2;
+  --color-idle-line: #9cc4cf;
+  --color-idle-ink: #1f4e5c;
+  --color-reject-bg: #fdecea;
+  --color-reject-ink: #9b1c1c;
+  --color-dup-bg: #eceef1;
+
+  --color-strip: #14181f;
+  --color-strip-2: #2a313b;
+  --color-strip-ink: #c9ced6;
+}
+
+/* One row height on both sides, so each machine on the floor sits on the line of its table row. */
+:root {
+  --row-h: 52px;
+  --head-h: 92px;
+}
+
+/* A row the server just changed flashes once (plain CSS; the real motion is phase 10). */
+@keyframes server-flash {
+  from {
+    background-color: var(--color-live-bg);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+.flash {
+  animation: server-flash 900ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    animation: none;
+  }
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
