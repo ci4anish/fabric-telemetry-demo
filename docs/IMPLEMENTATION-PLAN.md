@@ -78,10 +78,10 @@ Implementation notes: compute `payload_hash` over a canonical form (keys sorted,
 
 ## Phase 3 — Timeline, counting, freshness (PRD 2, 3)
 
-### 3.1 `buildTimeline` (pure) `[ ]`
+### 3.1 `buildTimeline` (pure) `[x]`
 In `apps/api` (or `packages/shared` if the web needs it): state intervals, counter segments with verdicts (`baseline` / `reset` / `counted`) and flags (`gap`, `implausible`), ignoring `quality != good`; clock-anomaly flags (PRD 1.3). Counted parts are never changed by people.
 **Verify:** unit tests, one per rule in PRD 2.7; the brief fixture's events in random order with duplicates, 200 times → always 42 and the same state intervals.
-**Result:**
+**Result:** 2026-12-01: `apps/api/src/telemetry/build-timeline.ts` (kept in the api: the web only renders its JSON). 15 unit tests: brief fixture → 0→…→40 counted 40 + 40→2 reset 2 = 42 with RUNNING 09:05–09:31 / STOPPED 09:31–09:32 / RUNNING from 09:32; the same events shuffled with ~30% extra copies 200 times → 42, identical intervals and segments; reset; overflow as reset; bad reading ignored (24, 99 bad, 32 → +8) and listed; gap counted and flagged (30 s is not a gap, 31 s is); implausible counted and flagged, off with `null`, exactly at the limit not flagged; repeated state → no new interval; baseline and initial state from before the range; `[from, to)`; flagged segments keep their parts; both clock anomalies. The brief's script is not in the repo, so the fixture is reconstructed from PRD 2.7 (readings every 5 min from 09:05, restart at 09:31, link cut 09:32–10:07, reading 2 at 09:35 buffered, the 09:20 reading twice, heartbeats every 10 s). Readings of the conservative kind: a `state` event with quality ≠ good is not applied to the intervals either (it is listed as uncertain, like a counter reading); silence is measured inside the range only (the range start counts as the last observation), so a hole that straddles `from` is not seen, which avoids flagging every segment whose baseline lies before `from` (only the three queries of PRD 2.7 are read). The function deduplicates by `event_id` and sorts itself, so its result never depends on input order.
 
 ### 3.2 Timeline read API `[ ]`
 The three queries of PRD 2.7; `GET /v1/machines/:id/timeline?from&to`.
