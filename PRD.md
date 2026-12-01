@@ -23,8 +23,8 @@ Source: the Steelview take-home brief (PDF kept locally, not in the repo). Built
 | Status | Condition | Stored in | Gateway resends? |
 |---|---|---|---|
 | `accepted` | new, valid, known signal/machine/mapping | `telemetry_events` | no |
-| `duplicate` | same `event_id` or same `(adapter, machine, seq)` already stored with the same payload hash (see 1.4) | — | no |
-| `conflict` | same `event_id` or same `(adapter, machine, seq)` already stored with a different payload hash (see 1.4) | conflict log | no |
+| `duplicate` | `event_id` already stored with the same payload hash (see 1.4) | — | no |
+| `conflict` | `event_id` already stored with a different payload hash (see 1.4) | warning log only | no |
 | `quarantined` | valid envelope, but unknown `signal`, `machine_id` or `mapping_version` | `telemetry_quarantine` | no |
 | `rejected` | malformed envelope (schema validation fails, `observed_at` > 1 min in the future) | `ingest_rejections` | no |
 | (HTTP 5xx / timeout) | server failure | — | **yes** |
@@ -50,37 +50,29 @@ Source: the Steelview take-home brief (PDF kept locally, not in the repo). Built
 
 Constraints and indexes:
 - `PRIMARY KEY (event_id)`: primary dedup.
-- `UNIQUE (adapter_instance_id, machine_id, source_sequence)`: second guard, the natural key of an observation. It catches a gateway that resends the same observation under a regenerated `event_id`. `machine_id` is part of the key so it stays correct whether the gateway numbers events per adapter run or per machine.
 - Index `(machine_id, observed_at, source_sequence)` for timeline reads.
 - Index `(machine_id, signal, observed_at, source_sequence)` for "latest event of a given signal" (see 3.2).
 
 Gateway contract: `adapter_instance_id` **must change on every adapter start** (e.g. `gw-01:boot-<uuid>`), because `source_sequence` restarts from 1.
 
-### 1.4 Dedup and classification
+### 1.4 Dedup
 
-`INSERT … ON CONFLICT DO NOTHING RETURNING event_id` for the whole batch. The unique indexes enforce dedup, so concurrent resends cannot race (no SELECT-then-INSERT).
+`INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING event_id` for the whole batch. The primary key enforces dedup, so concurrent resends cannot race (no SELECT-then-INSERT). This is exactly what the brief asks: an `event_id` seen before has no second effect.
 
-`ON CONFLICT DO NOTHING` does not say which index fired. For each event that was **not** inserted (only duplicates reach this path), one lookup finds the existing row:
+For each event that was **not** inserted, one lookup by `event_id` compares `payload_hash`:
 
-```sql
-SELECT … FROM telemetry_events
-WHERE event_id = $1
-   OR (adapter_instance_id, machine_id, source_sequence) = ($2, $3, $4);
-```
+| Case | Meaning | Result |
+|---|---|---|
+| same `event_id`, same content | normal replay | `duplicate` |
+| same `event_id`, **different** content | the gateway reused an id | `conflict`: returned in the response and written to the warning log; the stored event stays |
+| new `event_id` | new event | `accepted` |
 
-The result is classified by comparing `payload_hash`:
+Tests: one per row.
 
-| # | `event_id` | `(adapter, machine, seq)` | Content | Meaning | Caught by | Result |
-|---|---|---|---|---|---|---|
-| A | exists | same | same | normal replay | PK | `duplicate` |
-| B | exists | — | **different** | gateway reused an id | PK | `conflict` |
-| C | **new** | exists | same | gateway regenerated the id | natural key | `duplicate` |
-| D | **new** | exists | **different** | sequence restarted without a new `adapter_instance_id` | natural key | `conflict` |
-| E | new | new | — | new event | — | `accepted` |
+Rejected after review: a second guard on the natural key `UNIQUE (adapter_instance_id, machine_id, source_sequence)` with an `ingest_conflicts` table, a lookup on every duplicate and five classification cases. It only catches a gateway that breaks its own contract, and it has its own failure mode: a gateway that forgets to change `adapter_instance_id` after a restart would see **real new events silently drop out of the timeline**. Without it, a gateway that regenerates ids on resend produces duplicate rows of the same reading, which add 0 parts (absolute counter) and do not change states. README, hardening: catch regenerated ids (same observation, new `event_id`) and sequences reused without a new `adapter_instance_id`, together with that failure mode.
 
-A correct gateway only ever produces A and E. The lookup exists so that B and D, which carry different data, are never silently dropped as "duplicates": they go to the conflict log and are visible in the UI.
+#### Ordering
 
-Tests: one per row A–E.
 - **Ordering:** rows are stored in arrival order; a machine's timeline is always read `ORDER BY observed_at, source_sequence`. Arrival order (`received_at`) is never used for the timeline.
   - `observed_at` (gateway clock) is the primary order: it is comparable across adapter runs and it is the real time the business cares about (states, sessions).
   - `source_sequence` is used **only within one adapter run**: to break ties at the same instant and to check the clock. It restarts from 1 after a restart, so it is never meaningfully compared across runs.
@@ -114,7 +106,6 @@ erDiagram
     machines ||--o{ telemetry_events : "emits"
     signals ||--o{ telemetry_events : "defines meaning of"
     mapping_versions ||--o{ telemetry_events : "translated by"
-    telemetry_events ||--o{ ingest_conflicts : "collided with"
 
     sites {
         text site_id PK
@@ -143,9 +134,9 @@ erDiagram
         uuid event_id PK "from gateway, dedup key"
         smallint schema_version "envelope format"
         text site_id FK
-        text machine_id FK, UK
-        text adapter_instance_id UK "new on every adapter start"
-        bigint source_sequence UK "restarts per adapter run"
+        text machine_id FK
+        text adapter_instance_id "new on every adapter start"
+        bigint source_sequence "restarts per adapter run"
         timestamptz observed_at "gateway clock, UTC"
         timestamptz received_at "server clock, UTC"
         text signal FK
@@ -156,14 +147,6 @@ erDiagram
         bytea payload_hash "excludes event_id, received_at"
     }
 
-    ingest_conflicts {
-        bigint id PK
-        uuid incoming_event_id "event we refused"
-        uuid existing_event_id FK "row it collided with"
-        text matched_on "event_id / natural_key"
-        jsonb raw "incoming event as received"
-        timestamptz received_at
-    }
 
     telemetry_quarantine {
         uuid event_id PK "replays do not duplicate"
@@ -183,16 +166,14 @@ erDiagram
 ```
 
 Notes:
-- `UK` on `telemetry_events` is the composite `(adapter_instance_id, machine_id, source_sequence)`.
 - `sites`, `machines`, `signals`, `mapping_versions` are the **registries** that decide accepted vs quarantined: an event is accepted only if its machine, signal and mapping version are all registered.
 - `telemetry_quarantine` and `ingest_rejections` deliberately have **no foreign keys**: they hold exactly the events we could not tie to the registries.
-- `ingest_conflicts` is the "conflict log" from 1.2/1.4 (cases B and D).
 - Every table here is insert-only, except `released_at` on quarantine.
 
 ### 1.8 Decided
 
 - `value` is stored as raw `jsonb` (an exact copy of what arrived); the projector interprets it per `signal`. Typed `value_text` / `value_num` columns were rejected.
-- Second dedup guard is kept, corrected to `UNIQUE (adapter_instance_id, machine_id, source_sequence)` (see 1.3–1.4).
+- Dedup is the primary key only; the natural-key guard was dropped after review (see 1.4).
 
 ## 2. Machine timeline & parts counting — status: agreed
 
@@ -843,6 +824,7 @@ Known limitations:
 
 Possible improvements, not in the demo:
 - Epoch + sequence ordering: a persisted gateway boot number for a clock-free order (1.3).
+- Dedup hardening: catch regenerated `event_id`s and sequences reused without a new `adapter_instance_id`, minding the natural-key failure mode (1.4).
 - Stored projections with rewind (option C) when reads become expensive (2.1).
 - SQL gaps-and-islands as an alternative implementation of the counting (2.6).
 - History of connectivity outages on the machine timeline (3.4).

@@ -64,13 +64,13 @@ Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no p
 ## Phase 2 — Ingest (PRD 1)
 
 ### 2.1 Event store schema `[ ]`
-`telemetry_events` (PK `event_id`, `UNIQUE (adapter_instance_id, machine_id, source_sequence)`, both timeline indexes), `telemetry_quarantine`, `ingest_rejections`, `ingest_conflicts`. zod envelope schema in `packages/shared`.
+`telemetry_events` (PK `event_id`, both timeline indexes), `telemetry_quarantine`, `ingest_rejections`. zod envelope schema in `packages/shared`.
 **Verify:** migration applies; schema matches PRD 1.3–1.7.
 **Result:**
 
 ### 2.2 `POST /v1/ingest` `[ ]`
-Per-event validation (malformed and `observed_at` > now + 1 min → rejected); registry check (unknown signal, machine or mapping version → quarantined); batch `INSERT … ON CONFLICT DO NOTHING RETURNING`; classification A–E via one lookup; `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
-**Verify:** one test per row A–E of PRD 1.4; one per quarantine reason; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
+Per-event validation (malformed and `observed_at` > now + 1 min → rejected); registry check (unknown signal, machine or mapping version → quarantined); batch `INSERT … ON CONFLICT (event_id) DO NOTHING RETURNING`; for events not inserted, compare `payload_hash` with the stored row (`duplicate` or `conflict` + warning log); `payload_hash` excludes `event_id` and `received_at`; response after COMMIT with a status per event.
+**Verify:** one test per row of PRD 1.4 (duplicate, conflict, accepted); one per quarantine reason; a malformed event does not fail the rest of the batch; the same batch sent twice in parallel stores each event once.
 **Result:**
 
 ### 2.3 Quarantine release `[ ]`
