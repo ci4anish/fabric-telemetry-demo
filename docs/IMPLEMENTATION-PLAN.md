@@ -49,10 +49,10 @@ Vitest in api and packages; compose `test` service with its own Postgres, runnin
 
 ## Phase 1 — Registry and demo sites (PRD 1.6, 1.7, 10.3)
 
-### 1.1 Registry `[ ]`
+### 1.1 Registry `[x]`
 Tables `sites`, `machines` (incl. nullable `max_parts_per_minute`, `null` = no plausibility check; heartbeat interval). **Every business identifier is unique within its site, not globally** (PRD 10.3): `machine_id`, `job_id`, `lot_id`, `operator_id` are keyed `(site_id, id)` in every table that holds them, and the sessions `EXCLUDE` constraint includes `site_id`; `event_id` (a UUID) stays globally unique. Signals are a zod enum in `packages/shared` (`state | parts_count | heartbeat`, with value type and unit), not a table. Endpoints to create a site and register its machines; read endpoints.
 **Verify:** integration test creates a site with four machines and reads them back; a second site can register the same machine ids.
-**Result:**
+**Result:** 2026-12-01: `src/sites/sites.test.ts` creates a site, registers cutter-01, cutter-02, welder-01, paint-01 and reads them back (list and site endpoints); a second and third site register the same ids. Also: the same id twice on one site → 409 `MACHINE_EXISTS` with nothing inserted; unknown site → 404; bad body → 400 `VALIDATION_FAILED`. Endpoints: `POST /v1/sites`, `GET /v1/sites/:site`, `POST|GET /v1/sites/:site/machines`. `machines` is keyed `(site_id, machine_id)`. Signals in `packages/shared/src/signals.ts` as a zod enum with value shape and unit per signal. Not fixed by the PRD, chosen here: the unit of `state` is `state` and of `heartbeat` is `none` (only `parts_count = count` is specified); all three units are enforced on ingest, which is the stricter reading.
 
 ### 1.2 Demo sites `[ ]`
 `POST /v1/sites` creates a site with `created_at` and scenario name; the SSE stream and every read endpoint are scoped by site (PRD 10.3).
